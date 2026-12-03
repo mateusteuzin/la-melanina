@@ -178,12 +178,6 @@ const ADDITIONAL_SERVICES: AddOn[] = [
   },
 ];
 
-const services: Service[] = [
-  ...NATURAL_SERVICES,
-  ...CABINE_SERVICES,
-  ...CLAREAMENTO_SERVICES,
-];
-
 const DAYS    = ["DOM", "SEG", "TER", "QUA", "QUI", "SEX", "SÁB"];
 const MONTHS  = ["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
 const WEEKDAYS = ["Domingo","Segunda-feira","Terça-feira","Quarta-feira","Quinta-feira","Sexta-feira","Sábado"];
@@ -219,11 +213,6 @@ function normalizeTime(value: string) {
   const isoTime = v.match(/T(\d{2}):(\d{2})/);
   if (isoTime) return `${isoTime[1]}:${isoTime[2]}`;
   return v;
-}
-
-function getServiceCategory(serviceId: string): ServiceCategory {
-  const service = services.find(s => s.id === serviceId);
-  return service?.category || "natural";
 }
 
 function priceToNumber(price: string) {
@@ -310,7 +299,7 @@ export function Booking() {
   }, [view, catalog]);
 
   const service = services.find((s) => s.id === serviceId) || services[0];
-  const serviceCategory = getServiceCategory(serviceId);
+  const serviceCategory = service.category;
   const isNatural = serviceCategory === "natural";
   const isCabine = serviceCategory === "cabine";
   const isClareamento = serviceCategory === "clareamento";
