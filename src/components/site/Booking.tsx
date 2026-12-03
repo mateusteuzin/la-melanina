@@ -454,7 +454,7 @@ export function Booking() {
           })}
         </div>
 
-        <div className={`${mobileStep === 3 ? "hidden" : "grid"} gap-6 lg:grid lg:grid-cols-2`}>
+        <div className={`${mobileStep === 3 ? "hidden" : "grid"} grid-cols-1 gap-6 lg:grid lg:grid-cols-2`}>
           {/* SELEÇÃO DE SERVIÇOS */}
           <div id="servicos" className={`${mobileStep === 1 ? "block" : "hidden"} scroll-mt-24 rounded-3xl border border-border bg-card p-4 sm:p-6 shadow-soft sm:scroll-mt-36 lg:block`}>
             <h3 className="mb-4 text-lg sm:text-xl font-semibold text-wine">1. Escolha o serviço</h3>
@@ -520,7 +520,7 @@ export function Booking() {
                   </p>
                 </div>
               </div>
-              <div className="grid gap-2 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {additionalServices.map((addOn) => (
                   <AddOnCard
                     key={addOn.id}
@@ -632,7 +632,7 @@ export function Booking() {
                       <div className="mt-4 space-y-3">
                         <div className={!morningHours.length ? "hidden" : ""}>
                           <div className="text-xs font-semibold text-foreground mb-2">{isNatural ? "Escolha sua reserva individual" : "Manhã"}</div>
-                          <div className={isNatural ? "grid grid-cols-2 sm:grid-cols-3 gap-2" : "grid grid-cols-4 gap-2"}>
+                          <div className={isNatural ? "grid grid-cols-2 sm:grid-cols-3 gap-2" : "grid grid-cols-3 gap-2 sm:grid-cols-4"}>
                             {morningHours.map((t) => {
                               const horarioNormalizado = normalizeTime(t);
                               const unavail = !availabilityReady || bookedTimes.includes(horarioNormalizado);
@@ -661,7 +661,7 @@ export function Booking() {
                         </div>
                         <div className={isNatural || !afternoonHours.length ? "hidden" : ""}>
                           <div className="text-xs font-semibold text-foreground mb-2">Tarde e noite</div>
-                          <div className="grid grid-cols-4 gap-2">
+                          <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
                             {afternoonHours.map((t) => {
                               const horarioNormalizado = normalizeTime(t);
                               const unavail = !availabilityReady || bookedTimes.includes(horarioNormalizado);
@@ -696,7 +696,7 @@ export function Booking() {
           </div>
         </div>
 
-        <div className={`${mobileStep === 3 ? "grid" : "hidden"} gap-6 lg:mt-6 lg:grid lg:grid-cols-2`}>
+        <div className={`${mobileStep === 3 ? "grid" : "hidden"} grid-cols-1 gap-6 lg:mt-6 lg:grid lg:grid-cols-2`}>
           {/* Como funciona */}
           <div className="hidden rounded-3xl border border-border bg-card p-4 sm:p-6 shadow-soft lg:block">
             <h3 className="mb-4 text-lg sm:text-xl font-semibold text-wine">Como funciona o agendamento</h3>
@@ -933,8 +933,8 @@ function ServiceCard({ service, isSelected, onSelect }: { service: Service; isSe
         <Icon className="size-5 sm:size-6" />
       </div>
       <div className="flex-1 min-w-0">
-        <div className="flex items-center justify-between gap-1">
-          <span className="font-semibold text-foreground text-sm sm:text-base truncate">{service.name}</span>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+          <span className="font-semibold text-foreground text-sm sm:text-base wrap-break-word">{service.name}</span>
           <span className="text-xs text-muted-foreground shrink-0">{service.duration}</span>
         </div>
         <p className="mt-0.5 text-xs sm:text-sm text-muted-foreground">{service.desc}</p>
