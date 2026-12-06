@@ -25,3 +25,7 @@ Cadastro de serviços preserva o identificador na edição; categoria é escolhi
 ## Limites herdados
 
 O CSS anterior usa vários textos entre 8 e 13px e cores secundárias claras. Melhorar as regiões afetadas, sem redesenhar telas alheias ao pedido. Nenhuma imagem ou fonte nova é necessária.
+
+## Disponibilidade mensal no painel
+Agenda abre com consulta por serviço. Desktop amplo: sete colunas; tablet: quatro; até 700px: duas colunas com data completa, estado e contagem. Filtros Todos/Com disponibilidade/Quase cheios/Esgotados. Quase cheio significa 1 ou 2 opções livres. Contagem da cabine representa inícios possíveis, não capacidade de clientes. Cada dia é consultado pela RPC administrativa existente, até quatro pedidos simultâneos. Falhas nunca viram esgotamento. Consultas são refeitas quando mês, serviço, agenda, bloqueios ou horários mudam; atualizar manual permite tentar novamente. Nenhuma alteração no banco.
+Tokens mensais: disponível #26583c sobre #f0f7f2, quase cheio #805116 sobre #fff6e9, esgotado #9c352b sobre #fff0ee. Tipos 14px corpo, 16px data/campo, 20px título (18px celular). Espaços 8/12/16/20/22px; raio 7px; controle mínimo 44px; células 100px (110px celular). Mesmos controles, foco e movimento do painel. Verificar 320/390/768/1440/1920px.

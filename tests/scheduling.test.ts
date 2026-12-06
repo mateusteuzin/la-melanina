@@ -63,3 +63,25 @@ test('Bronze Duplo rejeita tarde e noite sem restringir outros serviços',()=>{
  for(const time of ['12:00','15:00','18:30']) assert.throws(()=>validateBooking({...appointment,time},seedServices),/manhã/);
  assert.doesNotThrow(()=>validateBooking({...appointment,serviceId:'solazul',time:'18:30'},seedServices));
 });
+
+
+test('consulta mensal distingue passado, fechado, bloqueado e dias a consultar', async () => {
+ const {monthDays}=await import('../src/admin/month-availability.ts');
+ const service=seedServices.find(s=>s.id==='solazul')!;
+ const result=monthDays('2026-12',service,defaultBookingHours,[{id:'b',date:'2026-12-08',time:'dia',reason:'Folga'}],'2026-12-06');
+ assert.equal(result.length,31);
+ assert.equal(result[0].status,'past');
+ assert.equal(result[5].status,'loading');
+ assert.equal(result[6].status,'closed');
+ assert.equal(result[7].status,'blocked');
+});
+
+test('consulta mensal limita concorrência e não confunde falha com esgotado', async () => {
+ const {queryMonth}=await import('../src/admin/month-availability.ts');
+ let running=0,max=0;const results:any[]=[];
+ const days=Array.from({length:12},(_,i)=>({date:String(i),status:'loading' as const}));
+ await queryMonth(days,async date=>{running++;max=Math.max(max,running);await new Promise(r=>setTimeout(r,2));running--;if(date==='3')throw new Error('offline');return Array.from({length:Number(date)%4},(_,i)=>String(i));},day=>results.push(day),()=>false);
+ assert.equal(max,4);assert.equal(results.length,12);
+ assert.equal(results.find(d=>d.date==='0').status,'full');assert.equal(results.find(d=>d.date==='1').status,'low');assert.equal(results.find(d=>d.date==='3').status,'error');assert.equal(results.find(d=>d.date==='7').status,'free');
+ let calls=0;await queryMonth(days,async()=>{calls++;return [];},()=>{},()=>true);assert.equal(calls,0);
+});

@@ -65,6 +65,7 @@ import {
 import type { Data } from './store';
 import './admin.css';
 import { Availability } from './Availability';
+import { MonthAvailability } from './MonthAvailability';
 
 type Section = 'overview' | 'agenda' | 'clients' | 'finance' | 'services' | 'settings';
 const navigation = [
@@ -1041,6 +1042,7 @@ export function Admin() {
                         </span>
                         <span>Segundas: fechado</span>
                       </div>
+                      <button className="adm-button adm-month-shortcut" onClick={()=>switchSection('agenda')}>Ver disponibilidade do mês</button>
                     </section>
                   </div>
 
@@ -1077,7 +1079,10 @@ export function Admin() {
 
               {section === 'agenda' && (
                 <div className="adm-agenda-workspace">
-                  <div className="adm-agenda-toolbar">
+                  <MonthAvailability data={data} month={month} selected={day} serviceId={availabilityService}
+                    onService={id=>{setAvailabilityService(id);setAvailabilityTime('');}}
+                    onDay={date=>{setDay(date);setOnlyDay(true);setSearch('');setStatus('todos');setBalanceOnly(false);setAvailabilityTime('');requestAnimationFrame(()=>document.getElementById('adm-selected-day')?.scrollIntoView({block:'start',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'}));}}/>
+                  <div className="adm-agenda-toolbar" id="adm-selected-day">
                     <div>
                       <h2>
                         {onlyDay
@@ -1089,6 +1094,7 @@ export function Admin() {
                       <p>Atendimentos, recebimentos e vagas em um só lugar.</p>
                     </div>
                     <div className="adm-day-navigation">
+                      <button className="adm-button" onClick={()=>document.getElementById('adm-month-title')?.scrollIntoView({block:'start'})}>Ver mês</button>
                       <button
                         className="adm-button"
                         aria-label="Dia anterior"
