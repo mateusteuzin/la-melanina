@@ -253,3 +253,32 @@ test("novos serviços e adicionais respeitam autorização e preservam reservas 
     await db.exec("rollback");
   }
 });
+
+
+test('capacidade natural sobe para 14 sem alterar histórico e mantém bloqueios e cancelamentos',async()=>{
+ await role('postgres');await db.exec('begin');
+ try {
+  const before=JSON.stringify((await query('select id,data from public.appointments order by id')).rows);
+  const hours=(await query('select data from public.booking_hours where id')).rows[0].data;
+  await db.exec(migration('migrations/20261213171624_natural_fourteen_reservations.sql'));
+  assert.equal(JSON.stringify((await query('select id,data from public.appointments order by id')).rows),before);
+  const updated=(await query('select data from public.booking_hours where id')).rows[0].data;
+  assert.equal(updated.natural.length,14);assert.deepEqual({...updated,natural:[]},{...hours,natural:[]});
+  const date=(await query("select to_char(d,'YYYY-MM-DD') d from generate_series(current_date+180,current_date+186,interval '1 day') d where extract(dow from d)=2 limit 1")).rows[0].d;
+  await role('authenticated',admin);
+  await query('select public.save_booking_hours($1::jsonb)',[JSON.stringify(updated)]);
+  const block=(await query("select public.add_block($1,'Vaga 14','Teste de capacidade') id",[date])).rows[0].id;
+  assert.ok((await query('select public.unavailable_times($1,$2) times',[date,'bronze-turbo'])).rows[0].times.includes('Vaga 14'));
+  await query('delete from public.blocks where id=$1',[block]);
+  const ids=[];
+  for(let i=1;i<=14;i++) {
+   await role('authenticated',admin);
+   const payload={...input('Vaga '+i,'bronze-turbo'),date,phone:'88'+String(900000000+i)};
+   const id=(await query('select public.create_booking($1::jsonb,false) id',[JSON.stringify(payload)])).rows[0].id;ids.push(id);
+  }
+  assert.equal((await query('select public.unavailable_times($1,$2) times',[date,'bronze-turbo'])).rows[0].times.length,14);
+  await query('select public.update_booking($1,$2::jsonb)',[ids[13],JSON.stringify({status:'cancelado'})]);
+  assert.ok(!(await query('select public.unavailable_times($1,$2) times',[date,'bronze-turbo'])).rows[0].times.includes('Vaga 14'));
+  await assert.rejects(query('select public.create_booking($1::jsonb,false)',[JSON.stringify({...input('Vaga 15','bronze-turbo'),date})]),/14 vagas/);
+ } finally {await db.exec('rollback');}
+});

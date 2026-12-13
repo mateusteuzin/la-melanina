@@ -42,7 +42,7 @@ test('bronze natural usa vagas numeradas e reserva apenas uma cliente por vaga',
  const natural={...appointment,serviceId:'bronze-turbo',category:'natural',time:'Vaga 1'} as any;
  assert.doesNotThrow(()=>validateBooking(natural,seedServices));
  assert.doesNotThrow(()=>validateBooking({...natural,time:'Vaga 2'},seedServices));
- assert.throws(()=>validateBooking({...natural,time:'08:10'},seedServices),/vagas/i);
+ assert.throws(()=>validateBooking({...natural,time:'08:10'},seedServices),/reservas/i);
  assert.equal(conflicts([natural],[],{...natural,id:'b',time:'Vaga 2'}),false);
  assert.equal(conflicts([natural],[],{...natural,id:'b'}),true);
 });
@@ -84,4 +84,11 @@ test('consulta mensal limita concorrência e não confunde falha com esgotado', 
  assert.equal(max,4);assert.equal(results.length,12);
  assert.equal(results.find(d=>d.date==='0').status,'full');assert.equal(results.find(d=>d.date==='1').status,'low');assert.equal(results.find(d=>d.date==='3').status,'error');assert.equal(results.find(d=>d.date==='7').status,'free');
  let calls=0;await queryMonth(days,async()=>{calls++;return [];},()=>{},()=>true);assert.equal(calls,0);
+});
+
+
+test('bronze natural aceita reservas 13 e 14 e rejeita 15', () => {
+ const natural={...appointment,serviceId:'bronze-turbo',category:'natural'} as any;
+ for(const time of ['Vaga 13','Vaga 14']) assert.doesNotThrow(()=>validateBooking({...natural,time},seedServices));
+ assert.throws(()=>validateBooking({...natural,time:'Vaga 15'},seedServices),/14/);
 });

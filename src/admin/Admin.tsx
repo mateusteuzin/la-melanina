@@ -1806,7 +1806,7 @@ export function Admin() {
                       clientes. É possível abrir também às segundas-feiras.
                     </p>
                     <p>
-                      Bronze natural: 12 vagas por dia, sem horário escolhido. Sábado: 08h às 11h e
+                      Bronze natural: 14 reservas por dia, sem horário escolhido. Sábado: 08h às 11h e
                       14h às 16h; domingo: 08h às 12h. Cabine e clareamento compartilham a agenda de
                       horários.
                     </p>
@@ -2329,7 +2329,7 @@ function BookingHoursEditor({
       <div className="adm-card-heading">
         <div>
           <h2>Disponibilidade para as clientes</h2>
-          <p>Bronze natural: 12 vagas fixas por dia, sem escolha de horário.</p>
+          <p>Bronze natural: 14 reservas fixas por dia, sem escolha de horário.</p>
         </div>
         <Clock size={19} />
       </div>
