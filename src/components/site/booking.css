@@ -1,0 +1,374 @@
+.lm .bk {
+  width: min(540px, 96vw);
+  max-width: 100%;
+  max-height: 100dvh;
+  background: var(--milk);
+  border-radius: 24px;
+  color: var(--ink);
+  --pad: 28px;
+  font-size: 15px;
+}
+.bk[open] {
+  animation: lm-rise 0.26s ease-out;
+}
+.bk form {
+  display: flex;
+  flex-direction: column;
+  max-height: min(90dvh, 830px);
+}
+.bk header,
+.bk footer {
+  flex: none;
+  padding: 20px var(--pad) 0;
+}
+.bk header .lm-between {
+  gap: 12px;
+}
+.bk h2 {
+  font-size: 32px;
+  flex: 1;
+  padding-top: 6px;
+}
+.bk .bk-icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--line);
+  border-radius: 100%;
+}
+.bk-icon svg,
+.bk-days svg {
+  width: 19px;
+}
+.bk ol {
+  display: flex;
+  gap: 6px;
+  margin-top: 22px;
+}
+.bk li {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 0 10px;
+  flex: 1;
+  border-bottom: 3px solid var(--line);
+  color: var(--muted);
+  font-size: 13px;
+}
+.bk .done {
+  color: var(--ink);
+  font-weight: 650;
+  border-color: #974f2c;
+}
+.bk-body {
+  overflow: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+  padding: 20px var(--pad);
+  outline: none;
+  scrollbar-width: thin;
+}
+.bk-times button,
+.bk-days button[aria-pressed] {
+  flex: 1;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 8px;
+  font-size: 14px;
+  font-weight: 550;
+}
+.bk button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--milk);
+}
+.bk button[aria-pressed="false"]:hover:not(:disabled),
+.bk-icon:hover {
+  background: #f7ecdf;
+}
+.bk b,
+.bk strong {
+  font-weight: 650;
+}
+.bk-terms,
+.bk-recap p,
+.bk-pay p,
+.bk-arrival p {
+  display: block;
+  font-size: 14px;
+  color: var(--muted);
+  margin-top: 5px;
+}
+.bk-arrival b,
+.bk-date label,
+.bk-pay button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.bk-selection b {
+  font-size: 18px;
+}
+.bk-selection button,
+.bk-pay a,
+.bk-success button {
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  font-size: 14px;
+  padding: 8px 0;
+}
+.bk-date {
+  margin: 14px 0 7px;
+}
+.bk-date label {
+  position: relative;
+  font-size: 14px;
+  height: 41px;
+  cursor: pointer;
+}
+.bk-date input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+.bk-date label:focus-within {
+  outline: 2px solid;
+}
+.bk-days {
+  display: flex;
+  gap: 6px;
+  margin-inline: -8px;
+}
+.bk-days button {
+  display: grid;
+  place-items: center;
+  justify-content: center;
+  min-width: 0;
+  flex: 0 0 28px;
+}
+.bk-days button[aria-pressed] {
+  font-size: 13px;
+  text-transform: capitalize;
+}
+.bk-days b {
+  font-size: 21px;
+}
+.bk-hours {
+  margin: 22px 0;
+}
+.bk-arrival,
+.bk-recap,
+.bk-pay {
+  padding: 15px 18px;
+  background: #f4e9dc;
+  border-radius: 14px;
+}
+.bk-arrival small {
+  display: block;
+  margin-top: 6px;
+  font-weight: 650;
+}
+.bk-times {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 9px;
+  margin-top: 12px;
+}
+.bk details {
+  border-top: 1px solid var(--line);
+}
+.bk summary {
+  font-size: 15px;
+  padding-block: 16px;
+}
+.bk label {
+  font-weight: 550;
+}
+.bk details label,
+.bk-pay label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  font-weight: 450;
+  cursor: pointer;
+}
+.bk label span {
+  margin-left: auto;
+}
+.bk input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--ink);
+}
+.bk-body > label {
+  display: block;
+  margin: 16px 0;
+}
+.bk-body > label input,
+.bk-pay input[readonly] {
+  display: block;
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid #d9c6b9;
+  background: white;
+  font-size: 16px;
+  margin-top: 5px;
+  font-weight: 400;
+}
+.bk-terms {
+  margin: 16px 0;
+}
+.bk-pay img {
+  margin: 14px auto;
+}
+.bk-pay .lm-between {
+  gap: 12px;
+}
+.bk-success {
+  text-align: center;
+  padding: 10px 0 25px;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  gap: 20px;
+}
+.bk-success h3 {
+  font-size: 26px;
+}
+.bk footer {
+  padding-block: 14px;
+  border-top: 1px solid var(--line);
+  background: var(--milk);
+}
+.bk footer .lm-between {
+  font-size: 13px;
+}
+.bk footer b {
+  display: block;
+  font-size: 20px;
+}
+.bk footer .lm-pill {
+  font-size: 15px;
+  height: 50px;
+}
+.bk footer small {
+  display: block;
+  text-align: center;
+  color: var(--muted);
+  font-size: 13px;
+}
+.bk footer div + small {
+  margin-top: 11px;
+}
+.bk [role="alert"] {
+  color: #95271c;
+  margin-bottom: 12px;
+  font-size: 14px;
+}
+@media (max-width: 600px) {
+  .lm .bk {
+    width: 100%;
+    margin: auto auto 0;
+    border-radius: 22px 22px 0 0;
+    --pad: 5vw;
+  }
+  .bk form {
+    max-height: 95dvh;
+  }
+  .bk footer {
+    padding-bottom: max(13px, env(safe-area-inset-bottom));
+  }
+  .bk header {
+    padding-top: 16px;
+  }
+  .bk h2 {
+    font-size: 28px;
+  }
+  .bk ol {
+    margin-top: 15px;
+  }
+  .bk li {
+    font-size: 12px;
+    gap: 3px;
+  }
+  .bk-days {
+    gap: 4px;
+  }
+  .bk-days button {
+    flex-basis: 23px;
+  }
+  .bk-days button[aria-pressed] {
+    padding: 8px 3px;
+  }
+  .bk footer .lm-pill {
+    font-size: 14px;
+    padding: 0 18px;
+  }
+  .bk footer b {
+    font-size: 18px;
+  }
+  .bk-terms {
+    font-size: 13px;
+  }
+}
+@media (max-width: 365px) {
+  .bk li,
+  .bk footer .lm-pill {
+    font-size: 12px;
+    padding: 0 12px;
+  }
+}
+.bk-days button[aria-pressed] {
+  padding-inline: 0;
+  line-height: 1.4;
+}
+.bk-days small {
+  font-weight: 500;
+  font-size: 12px;
+  letter-spacing: -0.02em;
+  text-transform: none;
+  white-space: nowrap;
+}
+.bk-period + .bk-period {
+  margin-top: 14px;
+}
+.bk .bk-times {
+  margin-top: 6px;
+}
+.bk-period b {
+  color: var(--muted);
+  font-size: 14px;
+}
+.bk-period .bk-times button {
+  padding: 10px 0;
+  font-size: 15px;
+}
+.bk .bk-arrival small {
+  color: #385536;
+}
+@media (max-width: 425px) {
+  .bk-days small {
+    font-size: 11px;
+  }
+  .bk .bk-days {
+    gap: 3px;
+  }
+}
+@media (max-width: 360px) {
+  .bk-days small {
+    font-size: 10px;
+  }
+  .bk-period .bk-times button {
+    font-size: 14px;
+  }
+  .bk .bk-days button {
+    flex-basis: 19px;
+  }
+}

@@ -5,7 +5,7 @@ import ReactDOM from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { Index } from "./routes/index";
-import { Admin } from "./admin/Admin";
+const Admin = React.lazy(() => import("./admin/Admin").then(({ Admin }) => ({ default: Admin })));
 
 const queryClient = new QueryClient();
 
@@ -38,7 +38,11 @@ if (window.location.pathname.replace(/\/$/, '') === '/admin') {
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>
-      {window.location.pathname.replace(/\/$/, '') === '/admin' ? <Admin /> : <Index />}
+      {window.location.pathname.replace(/\/$/, '') === '/admin' ? (
+        <React.Suspense fallback={<p role="status">Carregando painel…</p>}>
+          <Admin />
+        </React.Suspense>
+      ) : <Index />}
     </QueryClientProvider>
   </React.StrictMode>,
 );
