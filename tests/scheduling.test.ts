@@ -92,3 +92,46 @@ test('bronze natural aceita reservas 13 e 14 e rejeita 15', () => {
  for(const time of ['Vaga 13','Vaga 14']) assert.doesNotThrow(()=>validateBooking({...natural,time},seedServices));
  assert.throws(()=>validateBooking({...natural,time:'Vaga 15'},seedServices),/14/);
 });
+
+test('semana da agenda inclui domingo e atravessa a virada do ano', async () => {
+  const { weekOf, moveDay } = await import('../src/admin/agenda.ts');
+  assert.deepEqual(weekOf('2027-01-01'), [
+    '2026-12-27','2026-12-28','2026-12-29','2026-12-30','2026-12-31','2027-01-01','2027-01-02'
+  ]);
+  assert.equal(moveDay('2027-01-01', -7), '2026-12-25');
+  assert.equal(weekOf('2026-12-27')[0], '2026-12-27');
+});
+
+test('busca ignora acentos e formatação do telefone e procura no serviço', async () => {
+  const { matches } = await import('../src/admin/agenda.ts');
+  assert.ok(matches('vITORIA', 'Vitória Lima'));
+  assert.ok(matches('(88) 9999-1234', 'Ana', '558899991234'));
+  assert.ok(matches('duplo', 'Ana', '', 'Bronze Duplo'));
+  assert.equal(matches('outra 2', 'Ana', '882'), false);
+});
+
+test('lista elimina períodos vazios e ordena as reservas naturais numericamente', async () => {
+  const { appointmentGroups, dailyTotals } = await import('../src/admin/agenda.ts');
+  const natural = {...appointment,category:'natural',time:'Vaga 11',status:'cancelado'};
+  const second = {...natural,id:'b',time:'Vaga 2',status:'pendente',payments:[]};
+  const list = [natural,appointment,second];
+  const groups = appointmentGroups(list,true);
+  assert.deepEqual(groups.map(([name])=>name), ['Manhã','Bronze natural']);
+  assert.deepEqual(groups[1][1].map(a=>a.time), ['Vaga 2','Vaga 11']);
+  assert.equal(appointmentGroups(list,false).length,1);
+  assert.deepEqual(dailyTotals(list,appointment.date),{booked:2,pending:1,balance:240,received:0});
+  assert.equal(dailyTotals(list,'2026-09-30').received,100);
+});
+
+test('bloqueio diário por categoria preserva a disponibilidade dos demais serviços', async () => {
+  const {monthDays}=await import('../src/admin/month-availability.ts');
+  const blocks = [
+    {id:'1',date:'2026-12-26',time:'Cabine',reason:'Fechado'},
+    {id:'2',date:'2026-12-27',time:'Bronze natural',reason:'Fechado'}
+  ];
+  for (const s of seedServices) {
+    const month=monthDays('2026-12',s,defaultBookingHours,blocks,'2026-12-25');
+    assert.equal(month[25].status,s.category==='cabine'?'blocked':'loading');
+    assert.equal(month[26].status,s.category==='natural'?'blocked':'loading');
+  }
+});

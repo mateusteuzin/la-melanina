@@ -23,7 +23,13 @@ export function monthDays(
         : !isOpenDay(hours, weekday) ||
             !hoursForService(hours, service.category, weekday, service.id).length
           ? "closed"
-          : blocks.some((b) => b.date === date && b.time === "dia")
+          : blocks.some(
+                (b) =>
+                  b.date === date &&
+                  (b.time === "dia" ||
+                    (b.time === "Cabine" && service.category === "cabine") ||
+                    (b.time === "Bronze natural" && service.category === "natural")),
+              )
             ? "blocked"
             : "loading";
     return { date, status };

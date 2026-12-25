@@ -1,0 +1,1351 @@
+/* Shared surfaces and controls for the installed app and desktop. */
+.adm-shell,
+.adm-login {
+  --wine: #591b2b;
+  --wine-deep: #41121f;
+  --blush: #f6e9e8;
+  --paper: #fffefd;
+  --adm-ink: #36242a;
+  --adm-muted: #74676a;
+  --adm-border: #e9e1dd;
+  --serif: 'Newsreader Variable', Georgia, serif;
+  color: var(--adm-ink);
+  background: #faf7f4;
+  font:
+    400 14px/1.45 'DM Sans Variable',
+    Arial,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+.adm-shell :is(button, a, summary),
+.adm-login button {
+  touch-action: manipulation;
+}
+.adm-shell button:disabled {
+  cursor: default;
+}
+.adm-shell :is(button, a, summary):focus-visible {
+  outline: 3px solid #bd8341;
+  outline-offset: 1px;
+}
+.adm-shell :is(summary, .adm-check) {
+  cursor: pointer;
+}
+.adm-shell summary::-webkit-details-marker {
+  display: none;
+}
+.adm-shell :is(h1, h2, h3, p, strong, small) {
+  overflow-wrap: anywhere;
+}
+.adm-shell .adm-button,
+.adm-login .adm-button {
+  font-weight: 600;
+  min-height: 44px;
+  font-size: 14px;
+  border-radius: 12px;
+  color: var(--wine);
+  white-space: normal;
+}
+.adm-shell .adm-button.primary,
+.adm-login .adm-button.primary,
+.adm-shell .adm-slot.selected {
+  background: var(--wine);
+  border-color: var(--wine);
+  color: #fff;
+  box-shadow: none;
+}
+.adm-shell .adm-button.primary:hover,
+.adm-login .adm-button.primary:hover {
+  background: var(--wine-deep);
+}
+.adm-shell .adm-card {
+  border-radius: 18px;
+  background: var(--paper);
+}
+.adm-card h2,
+.adm-card .adm-card-heading h2 {
+  font-size: 17px;
+  color: var(--adm-ink);
+}
+.adm-card-heading p,
+.adm-shell .adm-help,
+.adm-check,
+.adm-payment-summary,
+.adm-payment-line,
+.adm-history small,
+.adm-history div,
+.adm-block-list small,
+.adm-settings-hours small,
+.adm-shell .adm-filters > span,
+.adm-login-card > a {
+  color: var(--adm-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.adm-shell .adm-text-button {
+  font-weight: 600;
+  color: var(--wine);
+  font-size: 14px;
+  min-height: 44px;
+}
+.adm-shell .adm-field > span,
+.adm-login .adm-field > span {
+  font-size: 14px;
+  color: var(--adm-ink);
+  font-weight: 550;
+}
+.adm-shell .adm-field :is(input, select, textarea),
+.adm-login .adm-field input,
+.adm-shell .adm-search input {
+  font-size: 16px;
+  color: var(--adm-ink);
+  border-radius: 11px;
+  background: #fff;
+  max-width: 100%;
+  min-width: 0;
+}
+.adm-shell .adm-search input {
+  background: none;
+  min-height: 24px;
+}
+.adm-shell .adm-field :is(input, select, textarea),
+.adm-login .adm-field input {
+  min-height: 46px;
+  padding: 10px 12px;
+  border-color: #e3d9d6;
+}
+.adm-shell
+  :is(
+    .adm-search,
+    .adm-field,
+    .adm-form-grid > *,
+    .adm-settings-grid > *,
+    .adm-form,
+    .lm-agenda-layout > *
+  ) {
+  min-width: 0;
+}
+.adm-shell .adm-search {
+  background: var(--paper);
+  border-radius: 12px;
+  min-height: 46px;
+}
+.adm-shell :is(.adm-field, .adm-search, .lm-search-row label):focus-within {
+  border-color: var(--wine);
+}
+.adm-check input[type='checkbox'],
+.adm-hour-chip input[type='checkbox'] {
+  min-height: 18px;
+  width: 18px;
+  accent-color: var(--wine);
+  flex-shrink: 0;
+}
+.adm-shell :is(.adm-badge, .adm-avatar) {
+  font-size: 12px;
+  font-weight: 650;
+}
+.adm-avatar {
+  background: var(--blush);
+  color: var(--wine);
+}
+.adm-badge {
+  border-radius: 20px;
+  padding: 5px 9px;
+  line-height: 1.25;
+}
+.adm-badge.confirmado {
+  background: #e5f3ec;
+  color: #216348;
+}
+.adm-badge.concluido {
+  background: #eaf0f9;
+  color: #335879;
+}
+.adm-badge.pendente {
+  background: #fff0d7;
+  color: #875009;
+}
+.adm-badge.faltou,
+.adm-badge.cancelado {
+  background: #fae9e7;
+  color: #963132;
+}
+.adm-icon {
+  width: 44px;
+  height: 44px;
+  justify-content: center;
+  color: var(--wine);
+}
+.adm-toast {
+  font-size: 14px;
+  color: #215b42;
+  pointer-events: none;
+}
+.adm-shell:has(.adm-overlay) .adm-alert {
+  z-index: 110;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(92%, 500px);
+  font-size: 14px;
+}
+.adm-login {
+  padding: 18px;
+  min-height: 100dvh;
+  background: linear-gradient(165deg, #501526, #772c3b 42%, #f6ece4 42%);
+}
+.adm-login-card {
+  width: min(100%, 420px);
+  padding: clamp(20px, 5vw, 36px);
+  border: none;
+  border-radius: 24px;
+}
+.adm-logo,
+.adm-login-card h1 {
+  color: var(--wine);
+  font-family: var(--serif);
+}
+.adm-login-icon {
+  background: var(--blush);
+  color: var(--wine);
+  margin: 26px auto 20px;
+}
+.adm-sidebar {
+  overflow-y: auto;
+  gap: 30px;
+}
+.adm-sidebar nav button {
+  color: #654f54;
+}
+.adm-sidebar nav button.selected,
+.adm-mobile-nav > button.selected {
+  background: var(--blush);
+  color: var(--wine);
+}
+.adm-sidebar-bottom > a,
+.adm-sidebar-bottom > button {
+  color: var(--wine);
+  min-height: 44px;
+}
+@media (min-width: 951px) {
+  .adm-sidebar nav button,
+  .adm-sidebar-bottom > a,
+  .adm-sidebar-bottom > button {
+    font-size: 14px;
+    font-weight: 550;
+    border-radius: 12px;
+  }
+  .adm-sidebar nav button.selected {
+    color: white;
+    background: var(--wine);
+  }
+  .adm-count {
+    font-size: 12px;
+    background: #f2ded9;
+    color: var(--wine);
+  }
+}
+.adm-main {
+  max-width: 1280px;
+  padding: 28px 32px 36px;
+}
+.lm-mast {
+  background: linear-gradient(115deg, #4b1423, #692336 68%, #71293b);
+  color: #fff8ee;
+  border-radius: 24px;
+  padding: 22px 28px;
+  margin-bottom: 18px;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.lm-mast::before {
+  content: '';
+  position: absolute;
+  inset: -230px -48px auto auto;
+  width: 450px;
+  aspect-ratio: 1;
+  border: 1px solid #efc39738;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 17px #792e3b,
+    0 0 0 18px #f7d6b333,
+    0 0 0 36px #72273a,
+    0 0 0 37px #efc39733;
+  z-index: -1;
+  opacity: 0.65;
+}
+.lm-heading,
+.lm-heading > div > span,
+.lm-week-nav,
+.lm-week-nav label,
+.lm-week-nav button,
+.lm-day-title,
+.lm-day-title button,
+.lm-groups h3,
+.lm-search-row,
+.lm-search-row > *,
+.lm-identity,
+.lm-reschedule,
+.lm-block,
+.lm-filter-reset {
+  display: flex;
+  align-items: center;
+}
+.lm-heading {
+  gap: 14px;
+}
+.lm-heading > div {
+  margin-right: auto;
+}
+.lm-heading > div > span {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.17em;
+  gap: 7px;
+  font-weight: 600;
+  color: #f6d2ab;
+}
+.lm-heading h1 {
+  font: 450 38px/1 var(--serif);
+  letter-spacing: -0.03em;
+  margin: 10px 0 0;
+}
+.adm-shell .lm-heading .lm-create {
+  color: var(--wine);
+  background: #fff4e5;
+  border: none;
+}
+.adm-shell .lm-heading .lm-create:hover {
+  background: white;
+}
+.lm-reload {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid #ffffff45;
+}
+.lm-week,
+.lm-week-nav {
+  margin-top: 10px;
+}
+.lm-week-nav label {
+  position: relative;
+  cursor: pointer;
+  text-transform: capitalize;
+  font-size: 18px;
+  font-weight: 600;
+  gap: 6px;
+  min-height: 44px;
+  margin-right: auto;
+}
+.lm-week-nav label span {
+  font-weight: 400;
+  color: #f0c9ba;
+}
+.lm-week-nav label input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  cursor: pointer;
+}
+.lm-week-nav label:focus-within {
+  outline: 2px solid #f8c58f;
+  border-radius: 6px;
+}
+.lm-week-nav button {
+  min-height: 44px;
+  min-width: 44px;
+  justify-content: center;
+  border-radius: 12px;
+}
+.lm-week-nav .lm-today {
+  font-size: 14px;
+  font-weight: 550;
+  padding: 0 14px;
+  background: #ffffff19;
+  margin-right: 6px;
+}
+.lm-week-days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+  margin-top: 7px;
+}
+.lm-week-days button {
+  border-radius: 15px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 8px 0;
+  position: relative;
+}
+.lm-week-days button[aria-current='date'] {
+  box-shadow: inset 0 0 0 1px #fff7ed88;
+}
+.lm-week-days span {
+  font-size: 13px;
+  opacity: 0.85;
+}
+.lm-week-days strong {
+  font-size: 20px;
+  line-height: 1.2;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+.lm-week-days i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+}
+.lm-week-days .booked {
+  background: #efbd8c;
+}
+.lm-week-days button[aria-pressed='true'] {
+  color: var(--wine);
+  background: #fff4e5;
+}
+.lm-week-days button[aria-pressed='true'] i.booked {
+  background: var(--wine);
+}
+.lm-tabs {
+  display: flex;
+  gap: 5px;
+  border-bottom: 1px solid #e5dad6;
+  margin-bottom: 18px;
+}
+.lm-tabs button {
+  min-height: 48px;
+  flex: 1;
+  color: #706067;
+  font-size: 15px;
+  font-weight: 550;
+  position: relative;
+}
+.lm-tabs button[aria-pressed='true'] {
+  color: var(--wine);
+  font-weight: 700;
+}
+.lm-tabs button[aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  right: 0;
+  border-radius: 5px;
+  background: var(--wine);
+  height: 3px;
+}
+.lm-agenda-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 255px;
+  gap: 24px;
+}
+.lm-side {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.lm-side details,
+.lm-reports {
+  border-radius: 16px;
+  border: 1px solid var(--adm-border);
+  background: var(--paper);
+}
+.lm-side summary,
+.lm-reports summary,
+.lm-optional summary {
+  padding: 15px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--wine);
+}
+.adm-shell details[open] > summary svg,
+.lm-reschedule[aria-expanded='true'] svg:last-child {
+  transform: rotate(180deg);
+}
+.lm-reports {
+  margin-bottom: 16px;
+}
+.lm-summary {
+  padding: 0 15px 7px;
+}
+.lm-summary > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--adm-muted);
+  padding: 13px 0;
+  border-top: 1px solid var(--adm-border);
+}
+.lm-summary dd {
+  color: var(--wine);
+  font-weight: 650;
+  white-space: nowrap;
+}
+.lm-search-row {
+  gap: 9px;
+}
+.lm-search-row > * {
+  gap: 8px;
+  border-radius: 13px;
+  color: var(--adm-muted);
+  height: 46px;
+  background: var(--paper);
+  border: 1px solid var(--adm-border);
+  padding: 0 13px;
+}
+.lm-search-row label {
+  flex: 1;
+  min-width: 0;
+}
+.lm-search-row label svg {
+  flex-shrink: 0;
+}
+.lm-search-row input {
+  outline: none;
+  width: 100%;
+  font-size: 16px;
+  min-width: 0;
+  color: var(--adm-ink);
+}
+.lm-search-row input::placeholder,
+.adm-search input::placeholder {
+  font-size: 14px;
+  color: #766a6e;
+}
+.lm-search-row button {
+  color: var(--wine);
+  font-weight: 550;
+}
+.lm-search-row button.on,
+.lm-filter-reset {
+  background: var(--blush);
+  border-color: #eed2cc;
+}
+.lm-options {
+  display: flex;
+  align-items: end;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 14px;
+  background: var(--paper);
+  border: 1px solid var(--adm-border);
+  border-radius: 14px;
+  margin-top: 10px;
+}
+.lm-options .adm-field {
+  margin: 0;
+  flex: 1 0 150px;
+}
+.lm-options .adm-check {
+  width: 100%;
+  min-height: 38px;
+}
+.lm-filter-reset {
+  margin-top: 10px;
+  border-radius: 15px;
+  gap: 8px;
+  color: var(--wine);
+  padding: 10px;
+}
+.lm-day-title {
+  margin: 16px 0 0;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 44px;
+}
+.lm-day-title h2 {
+  font: 500 26px/1.08 var(--serif);
+  letter-spacing: -0.025em;
+  color: var(--wine);
+  padding-top: 5px;
+}
+.lm-day-title h2::first-letter {
+  text-transform: uppercase;
+}
+.lm-day-title button {
+  gap: 5px;
+  font-size: 13px;
+  color: var(--wine);
+  font-weight: 600;
+  min-height: 44px;
+}
+.lm-block {
+  width: 100%;
+  gap: 8px;
+  font-size: 13px;
+  color: #883d20;
+  background: #faead8;
+  min-height: 44px;
+  padding: 10px;
+  border-radius: 12px;
+  margin-bottom: 10px;
+  text-align: left;
+}
+.lm-block span {
+  flex: 1;
+}
+.lm-groups h3 {
+  gap: 8px;
+  color: #7a5341;
+  margin: 20px 2px 10px;
+  font-size: 14px;
+  font-weight: 620;
+}
+.lm-groups > section:first-child h3 {
+  margin-top: 10px;
+}
+.lm-groups h3 span {
+  font-size: 12px;
+  line-height: 20px;
+  background: #f0e6df;
+  min-width: 22px;
+  text-align: center;
+  border-radius: 8px;
+}
+.lm-list,
+.lm-blank {
+  border: 1px solid var(--adm-border);
+  border-radius: 18px;
+  background: var(--paper);
+  overflow: hidden;
+}
+.lm-blank {
+  margin-top: 12px;
+  color: #956147;
+}
+.lm-list > button {
+  display: flex;
+  gap: 16px;
+  width: 100%;
+  align-items: center;
+  min-height: 76px;
+  padding: 14px 18px;
+  text-align: left;
+  color: var(--adm-ink);
+}
+.lm-list > button + button {
+  border-top: 1px solid #eee6e2;
+}
+.lm-list > button > svg {
+  color: #885954;
+  flex-shrink: 0;
+}
+.lm-list strong,
+.lm-list small,
+.lm-identity strong,
+.lm-identity small {
+  display: block;
+}
+.lm-list strong,
+.lm-identity strong {
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.25;
+}
+.lm-list small,
+.lm-identity small {
+  font-size: 13px;
+  color: var(--adm-muted);
+  margin-top: 4px;
+}
+.lm-time {
+  color: var(--wine);
+  flex: 0 0 68px;
+  font-size: 15px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.lm-person,
+.lm-customer > span:first-child:not(.adm-avatar),
+.lm-customer .adm-avatar + span,
+.lm-identity div {
+  flex: 1;
+  min-width: 0;
+}
+.lm-row-price {
+  font-size: 14px;
+  font-weight: 600;
+  text-align: right;
+}
+.lm-row-price small {
+  font-weight: 400;
+}
+.lm-customer > span:nth-last-child(2) {
+  text-align: right;
+}
+.lm-client-history,
+.lm-edit {
+  padding: 0 20px 18px;
+}
+.lm-client-history > p {
+  margin: 16px 0 8px;
+}
+.adm-day-card .lm-groups {
+  padding: 0 16px 18px;
+}
+@media (hover: hover) {
+  .lm-list > button:hover,
+  .lm-menu > *:hover,
+  .lm-tabs button:hover {
+    background: #faf1ed;
+  }
+  .lm-week-days button:hover:not([aria-pressed='true']),
+  .lm-week-nav button:hover,
+  .lm-reload:hover {
+    background: #ffffff26;
+  }
+}
+/* Touch sheets, forms and pickers. */
+.adm-overlay {
+  background: #270f1b63;
+  backdrop-filter: blur(3px);
+}
+.adm-modal {
+  overscroll-behavior: contain;
+  background: var(--paper);
+  border-radius: 22px;
+  max-height: 92dvh;
+  scroll-padding: 74px 0 88px;
+}
+.adm-modal > header {
+  background: var(--paper);
+  padding: 10px 14px 10px 20px;
+  position: sticky;
+  top: 0;
+  z-index: 4;
+}
+.adm-modal > header h2 {
+  color: var(--wine);
+  font: 500 25px/1.1 var(--serif);
+  padding-top: 6px;
+}
+.lm-menu {
+  padding: 6px 16px 14px;
+}
+.lm-menu > * {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 4px;
+  text-align: left;
+  border-bottom: 1px solid var(--adm-border);
+  font-size: 16px;
+  font-weight: 500;
+}
+.lm-menu > *:last-child {
+  border: none;
+  color: var(--wine);
+}
+.lm-menu svg {
+  width: 20px;
+  color: var(--wine);
+}
+.lm-menu svg:nth-child(2) {
+  margin-left: auto;
+  color: var(--adm-muted);
+}
+.lm-identity {
+  padding: 16px 20px 6px;
+  gap: 12px;
+}
+.lm-identity a {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #e1f2eb;
+  color: #186349;
+  display: grid;
+  place-items: center;
+}
+.lm-record .lm-tabs {
+  margin: 0 18px 16px;
+}
+.lm-reschedule {
+  width: 100%;
+  background: #f7edea;
+  gap: 9px;
+  border-radius: 14px;
+  color: var(--wine);
+  padding: 14px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 16px;
+}
+.lm-reschedule strong {
+  flex: 1;
+  font-size: 15px;
+  text-align: left;
+}
+.lm-reschedule svg {
+  flex-shrink: 0;
+}
+.lm-edit .adm-field {
+  margin-bottom: 12px;
+  gap: 5px;
+}
+.lm-edit .adm-form-grid {
+  gap: 0 12px;
+}
+.lm-save,
+.adm-modal > .adm-form > .adm-button.primary {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+}
+.lm-save {
+  background: var(--paper);
+  padding: 10px 0 max(12px, env(safe-area-inset-bottom));
+  margin-bottom: -12px;
+}
+.adm-modal > .adm-form > .adm-button.primary {
+  width: 100%;
+  bottom: 12px;
+  box-shadow: 0 10px 0 8px var(--paper);
+}
+.lm-optional {
+  border-block: 1px solid var(--adm-border);
+  margin: 14px 0;
+}
+.lm-optional summary {
+  padding-inline: 0;
+}
+.lm-edit .adm-field textarea {
+  min-height: 64px;
+}
+.adm-payment-section {
+  border: 0;
+  padding-top: 0;
+}
+.adm-payment-section .adm-help,
+.adm-payment-section .adm-payment-line {
+  margin-top: 14px;
+}
+.adm-settings-hours {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+.adm-hour-chip {
+  font-size: 14px;
+  min-height: 44px;
+  padding: 8px 12px;
+}
+.lm-hours .adm-form {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 14px;
+}
+.lm-hours .adm-hour-chips {
+  margin: 6px 0;
+}
+.lm-hours .adm-form h3 {
+  width: 100%;
+  font-weight: 600;
+}
+.adm-hour-add {
+  flex-wrap: wrap;
+}
+.adm-hour-add .adm-field {
+  flex-basis: 150px;
+}
+.adm-block-list > .adm-check {
+  min-height: 44px;
+}
+.adm-block-list > div {
+  gap: 8px;
+}
+.adm-block-list > div strong {
+  font-size: 14px;
+}
+.adm-block-list button {
+  flex-shrink: 0;
+}
+.adm-shell .adm-settings-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 410px), 1fr));
+}
+.adm-shell .adm-settings-grid select {
+  text-overflow: ellipsis;
+}
+.adm-shell .adm-catalog-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.adm-shell .adm-catalog-toolbar .adm-search {
+  flex: 1 1 170px;
+}
+.adm-shell .adm-catalog-toolbar button {
+  flex: 0 1 auto;
+}
+.adm-shell .adm-period-row {
+  font-size: 14px;
+  color: var(--adm-muted);
+}
+.adm-shell .adm-period input {
+  font-size: 16px;
+  max-width: none;
+}
+.adm-shell .adm-period button {
+  min-width: 44px;
+  min-height: 44px;
+  display: grid;
+  place-items: center;
+}
+.adm-period {
+  padding: 0 6px;
+  border-radius: 13px;
+}
+.adm-period label {
+  min-width: 0;
+}
+.adm-period input {
+  width: 100%;
+}
+.adm-shell .adm-calendar-grid button {
+  min-height: 35px;
+  font-size: 13px;
+}
+.adm-shell .adm-calendar-title {
+  font-size: 14px;
+}
+.adm-shell .adm-calendar-title button {
+  padding: 12px;
+}
+.adm-shell .adm-chart-empty {
+  font-size: 14px;
+  color: var(--adm-muted);
+}
+.adm-shell .adm-availability-panel .adm-button.primary {
+  width: 100%;
+}
+@media (max-width: 1139px) {
+  .lm-agenda-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lm-side {
+    flex-direction: column-reverse;
+  }
+  .lm-row-price {
+    display: none;
+  }
+}
+@media (max-width: 950px) {
+  .adm-main {
+    padding: 18px;
+  }
+  .adm-sidebar {
+    gap: 10px;
+  }
+  .lm-mast {
+    padding: 18px;
+  }
+  .adm-sidebar nav {
+    margin-top: 14px;
+  }
+}
+@media (max-width: 700px) {
+  .adm-shell {
+    padding-bottom: calc(82px + env(safe-area-inset-bottom));
+  }
+  .adm-main {
+    padding: 0 16px 16px;
+  }
+  .lm-mast {
+    margin: 0 -16px 15px;
+    padding: calc(18px + env(safe-area-inset-top)) 16px 16px;
+    border-radius: 0 0 24px 24px;
+  }
+  .lm-mast:has(.lm-week) {
+    margin-bottom: 6px;
+  }
+  .lm-mast::before {
+    right: -146px;
+    top: -196px;
+    width: 330px;
+  }
+  .lm-heading h1 {
+    font-size: 32px;
+    margin-top: 7px;
+  }
+  .lm-heading > div > span {
+    font-size: 10px;
+  }
+  .adm-shell .lm-heading .lm-create {
+    display: none;
+  }
+  .lm-week,
+  .lm-week-nav {
+    margin-top: 3px;
+  }
+  .lm-week-nav label {
+    font-size: 16px;
+    gap: 4px;
+  }
+  .lm-week-nav .lm-today {
+    font-size: 13px;
+    padding: 0 10px;
+    margin-right: 0;
+    background: transparent;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  .lm-week-nav button svg {
+    width: 20px;
+  }
+  .lm-week-days {
+    margin: 4px 0 0;
+    gap: 3px;
+  }
+  .lm-week-days button {
+    gap: 3px;
+    padding: 7px 0;
+    border-radius: 14px;
+  }
+  .lm-week-days span {
+    font-size: 12px;
+  }
+  .lm-week-days strong {
+    font-size: 18px;
+  }
+  .lm-tabs {
+    gap: 0;
+    margin-bottom: 14px;
+  }
+  .lm-tabs button {
+    font-size: 14px;
+  }
+  .lm-day-title {
+    margin-top: 10px;
+  }
+  .lm-day-title h2 {
+    font-size: 22px;
+  }
+  .lm-groups h3 {
+    margin: 16px 0 8px;
+  }
+  .lm-groups > section:first-child h3 {
+    margin-top: 5px;
+  }
+  .lm-list > button {
+    padding: 14px 12px;
+    gap: 9px;
+    min-height: 74px;
+  }
+  .lm-list strong {
+    font-size: 15px;
+  }
+  .lm-list small {
+    font-size: 13px;
+  }
+  .lm-time {
+    font-size: 14px;
+    flex-basis: 51px;
+  }
+  .lm-person {
+    overflow-wrap: anywhere;
+  }
+  .lm-search-row button span {
+    display: none;
+  }
+  .lm-booking .adm-badge {
+    font-size: 11px;
+    white-space: normal;
+    text-align: center;
+    max-width: 90px;
+    flex-shrink: 0;
+    justify-content: center;
+    padding: 5px 7px;
+  }
+  .lm-booking .adm-badge i {
+    flex-shrink: 0;
+  }
+  .lm-client-history {
+    padding: 0 12px 16px;
+  }
+  .lm-client-history .lm-list > button,
+  .adm-day-card .lm-list > button {
+    gap: 6px;
+    padding: 12px 8px;
+  }
+  .adm-overlay .adm-modal {
+    border-radius: 24px 24px 0 0;
+    max-height: 94dvh;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .adm-modal > header {
+    padding: 6px 10px 6px 18px;
+  }
+  .adm-modal > header h2 {
+    font-size: 23px;
+  }
+  .adm-modal .adm-form-grid {
+    gap: 0;
+  }
+  .adm-modal .adm-payment-section {
+    padding: 0 16px 16px;
+  }
+  .lm-edit {
+    padding: 0 16px 14px;
+  }
+  .lm-reschedule {
+    gap: 6px;
+    font-size: 13px;
+    padding: 12px 10px;
+    margin-bottom: 12px;
+  }
+  .lm-reschedule strong {
+    font-size: 14px;
+  }
+  .lm-record .lm-tabs {
+    margin: 0 16px 12px;
+  }
+  .lm-identity {
+    padding: 12px 16px 4px;
+  }
+  .adm-mobile-nav {
+    height: calc(70px + env(safe-area-inset-bottom));
+    box-shadow: 0 -4px 18px #591b2b09;
+  }
+  .adm-mobile-nav > button {
+    font-size: 12px;
+    font-weight: 500;
+    color: #706067;
+    gap: 4px;
+  }
+  .adm-mobile-nav > button.selected {
+    color: var(--wine);
+    background: none;
+    font-weight: 750;
+  }
+  .adm-mobile-nav > button.selected svg {
+    stroke-width: 2.5;
+  }
+  .adm-mobile-nav .lm-new {
+    color: var(--wine);
+    font-weight: 650;
+    gap: 2px;
+  }
+  .lm-new svg {
+    background: var(--wine);
+    color: white;
+    width: 46px;
+    height: 46px;
+    padding: 10px;
+    border-radius: 16px;
+    margin-top: -14px;
+    box-shadow: 0 3px 9px #51162033;
+  }
+  .adm-period-row > span {
+    display: none;
+  }
+  .adm-period-row .adm-period {
+    padding: 0 4px;
+  }
+  .adm-shell .adm-card-heading {
+    flex-wrap: wrap;
+    padding: 16px;
+  }
+  .adm-shell .adm-form {
+    padding: 16px;
+  }
+  .adm-shell .adm-client-pagination > div {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .adm-shell .adm-check {
+    font-size: 14px;
+  }
+  .adm-shell .adm-filters.standalone .adm-search {
+    min-width: 100%;
+  }
+  .adm-shell .adm-filters.standalone {
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+  .adm-shell .adm-block-list {
+    padding: 0 16px 14px;
+  }
+  .adm-shell .adm-availability-panel {
+    padding: 14px;
+  }
+}
+@media (max-width: 365px) {
+  .lm-week-nav label,
+  .lm-tabs button {
+    font-size: 13px;
+  }
+  .lm-week-nav button {
+    min-width: 40px;
+  }
+  .lm-list > button {
+    padding: 12px 8px;
+    gap: 6px;
+  }
+  .lm-list strong {
+    font-size: 14px;
+  }
+  .lm-list .adm-avatar,
+  .lm-identity > .adm-avatar {
+    display: none;
+  }
+  .lm-search-row input::placeholder {
+    font-size: 12px;
+  }
+  .lm-time {
+    flex-basis: 44px;
+    font-size: 13px;
+  }
+  .lm-booking .adm-badge {
+    font-size: 10px;
+    max-width: 76px;
+  }
+  .lm-day-title h2 {
+    font-size: 20px;
+  }
+  .lm-reschedule svg:first-child {
+    display: none;
+  }
+}
+.lm-list .lm-booking > svg {
+  color: #a78781;
+}
+.adm-shell .adm-addons > div {
+  padding: 10px 0;
+  gap: 10px;
+  color: var(--adm-ink);
+  font-size: 14px;
+}
+.adm-shell .adm-addons {
+  padding-inline: 16px;
+}
+.adm-shell .adm-addons .adm-text-button {
+  padding-inline: 0;
+}
+.adm-month .adm-month-heading {
+  align-items: center;
+  margin-bottom: 10px;
+}
+.adm-month .adm-month-heading .adm-button {
+  padding: 8px;
+  width: 44px;
+}
+.adm-shell .adm-month-filters button[aria-pressed='true'] {
+  background: var(--wine);
+  border-color: var(--wine);
+}
+.adm-shell .adm-month-feedback {
+  font-size: 13px;
+  min-height: 0;
+  margin-bottom: 16px;
+}
+.adm-shell .adm-month-day {
+  overflow-wrap: anywhere;
+}
+.adm-shell .adm-new-total {
+  margin-bottom: 10px;
+  color: var(--adm-ink);
+  font-size: 14px;
+}
+.adm-settings-grid .adm-card-heading,
+.lm-hours .adm-card-heading {
+  padding-bottom: 2px;
+}
+.adm-shell .adm-slots h4,
+.adm-shell .adm-payment-section h3,
+.lm-hours h3,
+.lm-groups h3 {
+  font-family: inherit;
+  font-weight: 600;
+  font-size: 14px;
+}
+.adm-shell .adm-slot {
+  font-size: 14px;
+}
+.adm-shell .adm-button:disabled {
+  opacity: 1;
+  background: #eee7e3;
+  border-color: #eee7e3;
+  color: #786a6e;
+}
+@media (max-width: 700px) {
+  .adm-shell .adm-period {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 2px;
+    min-width: 0;
+  }
+  .adm-shell .adm-period label {
+    order: 0;
+    flex: 1 1 0%;
+    width: auto;
+  }
+  .adm-shell .adm-period button {
+    order: 0;
+    flex: 0 0 44px;
+  }
+  .adm-shell .adm-period button:first-child {
+    order: -1;
+  }
+  .adm-shell .adm-period input {
+    font-size: 14px;
+  }
+  .lm-booking > svg {
+    margin-left: -5px;
+  }
+  .lm-side .adm-button {
+    display: none;
+  }
+  .lm-side {
+    margin-top: -6px;
+  }
+  .adm-shell .adm-month-day {
+    min-height: 90px;
+    padding: 10px;
+    gap: 4px;
+  }
+  .adm-shell .adm-month-filters button {
+    gap: 4px;
+    font-size: 13px;
+    padding: 6px 9px;
+  }
+}
+@media (max-width: 365px) {
+  .lm-booking > svg {
+    display: none;
+  }
+}
+.lm-client-history > .adm-button {
+  margin: 8px 8px 10px 0;
+}
+.lm-hours .adm-form > .adm-button {
+  flex: 1;
+}
+.adm-shell .adm-modal .adm-actions {
+  bottom: 0;
+}
+.adm-shell .adm-slot-error,
+.adm-shell .adm-alert {
+  font-size: 14px;
+}
+.adm-shell .adm-modal .adm-form > .adm-button.primary {
+  bottom: max(12px, env(safe-area-inset-bottom));
+}
+@media (min-width: 1140px) {
+  .lm-agenda-layout .lm-day-title button {
+    display: none;
+  }
+}
