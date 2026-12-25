@@ -20,7 +20,11 @@ import {
   Download,
   Ban,
   CalendarCheck,
-  Sparkles,
+  ChevronDown,
+  Ellipsis,
+  MessageCircle,
+  CalendarClock,
+  Pencil,
   RefreshCw,
 } from 'lucide-react';
 import {
@@ -40,12 +44,11 @@ import {
   monthlySummary,
   paid,
   active,
-  times,
   naturalTimes,
   periods,
 } from './domain';
 import type { Appointment, Service, Addon, Status, BookingHours } from './domain';
-import { defaultBookingHours, hoursForService } from './domain';
+import { defaultBookingHours } from './domain';
 import {
   demoMode,
   supabase,
@@ -62,8 +65,12 @@ import {
   removeBlock,
   saveBookingHours,
 } from './store';
-import type { Data } from './store';
+import type { Data, BookingInput } from './store';
 import './admin.css';
+import './app.css';
+import { matches } from './agenda';
+import { AgendaFilters, BookingList, DaySummary, Week } from './DayAgenda';
+import { naturalSlotLabel } from './domain';
 import { Availability } from './Availability';
 import { MonthAvailability } from './MonthAvailability';
 
@@ -79,8 +86,9 @@ const navigation = [
 const monthName = (m: string) =>
   new Date(m + '-01T12:00:00').toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
 const blockLabel = (time: string) => {
+  if (time === 'Cabine' || time === 'Bronze natural') return time + ' • dia inteiro';
   if (time === 'dia') return 'Dia inteiro';
-  if (naturalTimes.includes(time)) return `${time} • bronze natural`;
+  if (naturalTimes.includes(time)) return `${naturalSlotLabel(time)} • bronze natural`;
   if (time === periods[0]) return 'Manhã (08h às 12h) • cabine e clareamento';
   if (time === periods[1]) return 'Tarde (15h às 20h) • cabine e clareamento';
   return `${time} • 1 hora`;
@@ -94,6 +102,10 @@ const initial = (s: string) =>
     .join('')
     .toUpperCase();
 const iconSize = 18;
+function whatsapp(phone: string) {
+  const n = phone.replace(/\D/g, '');
+  return 'https://wa.me/' + (n.length > 11 ? n : '55' + n);
+}
 function catalogId() {
   if (crypto.randomUUID) return crypto.randomUUID();
   const bytes = crypto.getRandomValues(new Uint8Array(16));
@@ -118,8 +130,8 @@ function Modal({
     document.body.style.overflow = 'hidden';
     ref.current?.querySelector<HTMLElement>('input,button')?.focus();
     return () => {
-      document.body.style.overflow = '';
-      prev?.focus();
+      if (!document.querySelector('.adm-overlay')) document.body.style.overflow = '';
+      prev?.focus({ preventScroll: true });
     };
   }, []);
   return (
@@ -133,11 +145,12 @@ function Modal({
         if (e.key === 'Tab') {
           const els = Array.from(
             ref.current?.querySelectorAll<HTMLElement>(
-              'button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),a[href]'
+              'button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),a[href],summary'
             ) || []
           );
-          const first = els[0],
-            last = els.at(-1);
+          const visible = els.filter((el) => el.getClientRects().length);
+          const first = visible[0],
+            last = visible.at(-1);
           if (e.shiftKey && document.activeElement === first) {
             e.preventDefault();
             last?.focus();
@@ -151,7 +164,7 @@ function Modal({
       <div ref={ref} className="adm-modal" role="dialog" aria-modal="true" aria-label={title}>
         <header>
           <h2>{title}</h2>
-          <button className="adm-icon" onClick={close} aria-label="Fechar">
+          <button type="button" className="adm-icon" onClick={close} aria-label="Fechar">
             <X size={20} />
           </button>
         </header>
@@ -185,7 +198,7 @@ export function Admin() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
-  const [section, setSection] = useState<Section>('overview');
+  const [section, setSection] = useState<Section>('agenda');
   const [mobileMenu, setMobileMenu] = useState(false);
   const [month, setMonth] = useState(todayISO().slice(0, 7));
   const [day, setDay] = useState(todayISO());
@@ -195,13 +208,26 @@ export function Admin() {
   const [status, setStatus] = useState('todos');
   const [onlyDay, setOnlyDay] = useState(true);
   const [detail, setDetail] = useState<Appointment | null>(null);
+  const [view, setView] = useState<'list' | 'free' | 'calendar'>('list');
+  const [detailTab, setDetailTab] = useState<'edit' | 'pay' | 'history'>('edit');
+  const [reschedule, setReschedule] = useState(false);
+  const [original, setOriginal] = useState<Appointment | null>(null);
+  const [catalogTab, setCatalogTab] = useState<'services' | 'extras'>('services');
+  const [settingsTab, setSettingsTab] = useState<'blocks' | 'hours'>('blocks');
+  const [clientHistory, setClientHistory] = useState<string | null>(null);
+  const [pastBlocks, setPastBlocks] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [detailReady, setDetailReady] = useState(false);
   const [balanceOnly, setBalanceOnly] = useState(false);
-  const [availabilityService, setAvailabilityService] = useState('solazul');
+  const [requestedService, setAvailabilityService] = useState('solazul');
+  const availabilityService =
+    data?.services.find((s) => s.active && s.id === requestedService)?.id ||
+    data?.services.find((s) => s.active)?.id ||
+    '';
   const [availabilityTime, setAvailabilityTime] = useState('');
   const [availabilityReady, setAvailabilityReady] = useState(false);
   const [availabilityRevision, setAvailabilityRevision] = useState(0);
-  const [newBooking, setNewBooking] = useState(false);
+  const [newBooking, setNewBooking] = useState<Pick<BookingInput, 'name' | 'phone'> | null>(null);
   const [editService, setEditService] = useState<Service | null>(null);
   const [editAddon, setEditAddon] = useState<Addon | null>(null);
   const [financeView, setFinanceView] = useState<'received' | 'pending'>('received');
@@ -217,13 +243,19 @@ export function Admin() {
   const [blockSlot, setBlockSlot] = useState(naturalTimes[0]);
   const [blockReason, setBlockReason] = useState('');
 
+  const refreshId = useRef(0);
   const refresh = async () => {
+    const id = ++refreshId.current;
+    setRefreshing(true);
     try {
-      setData(await loadAdmin());
+      const latest = await loadAdmin();
+      if (id !== refreshId.current) return;
+      setData(latest);
       setAvailabilityRevision((v) => v + 1);
-      setError('');
     } catch (e) {
-      setError((e as Error).message);
+      if (id === refreshId.current) setError((e as Error).message);
+    } finally {
+      if (id === refreshId.current) setRefreshing(false);
     }
   };
 
@@ -241,6 +273,16 @@ export function Admin() {
     if (!supabase) return;
     const { data: subscription } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!session) {
+        refreshId.current++;
+        setDetail(null);
+        setOriginal(null);
+        setConfirm(null);
+        setClientHistory(null);
+        setMobileMenu(false);
+        setNewBooking(null);
+        setEditAddon(null);
+        setEditService(null);
+        setPassword('');
         setAuthorized(false);
         setData(null);
       }
@@ -251,12 +293,16 @@ export function Admin() {
   useEffect(() => {
     if (!authorized) return;
     refresh();
-    const listener = () => refresh();
+    const listener = () => {
+      if (!document.hidden) void refresh();
+    };
+    document.addEventListener('visibilitychange', listener);
     window.addEventListener('storage', listener);
     window.addEventListener('melanina-change', listener);
     const interval = setInterval(listener, 30000);
     return () => {
       clearInterval(interval);
+      document.removeEventListener('visibilitychange', listener);
       window.removeEventListener('storage', listener);
       window.removeEventListener('melanina-change', listener);
     };
@@ -264,21 +310,39 @@ export function Admin() {
 
   useEffect(() => {
     if (notice) {
-      const t = setTimeout(() => setNotice(''), 5000);
+      const t = setTimeout(() => setNotice(''), 2600);
       return () => clearTimeout(t);
     }
   }, [notice]);
 
+  async function endSession() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await logout();
+      setAuthorized(false);
+      setData(null);
+      setMobileMenu(false);
+      setError('');
+      setSection('agenda');
+      resetFilters();
+      selectDay(todayISO());
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
   async function run(action: () => Promise<unknown>, message: string, close?: () => void) {
     if (busy) return;
     setBusy(true);
     setError('');
     try {
       await action();
-      setData(await loadAdmin());
-      setAvailabilityRevision((v) => v + 1);
-      setNotice(message);
       close?.();
+      setNotice(message);
+      // A failed reload must not invite a second payment or duplicate reservation.
+      if (authorized) await refresh();
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -286,13 +350,60 @@ export function Admin() {
     }
   }
 
-  function openDetail(a: Appointment) {
+  function openDetail(a: Appointment, tab: 'edit' | 'pay' = 'edit') {
+    setError('');
+    setNotice('');
+    setOriginal(a);
+    setReschedule(false);
+    setDetailReady(false);
+    setDetailTab(tab);
+    setPayMethod('Pix');
     setDetail(structuredClone(a));
     setPayAmount(String(Math.max(0, a.amount - paid(a))));
     setPayDate(todayISO());
   }
 
   const rows = data?.appointments || [];
+  const dirty = !!(detail && original && JSON.stringify(detail) !== JSON.stringify(original));
+  const timeChanged = !!(
+    detail &&
+    original &&
+    (detail.time !== original.time || detail.date !== original.date)
+  );
+  const changedElsewhere =
+    !!original &&
+    !!detail &&
+    JSON.stringify(rows.find((a) => a.id === original.id)) !== JSON.stringify(original);
+  function closeDetail() {
+    if (!busy && (!dirty || window.confirm('Descartar as alterações deste agendamento?'))) {
+      setError('');
+      setDetail(null);
+    }
+  }
+  function newAppointment() {
+    setError('');
+    setNotice('');
+    if (view !== 'free') setAvailabilityTime('');
+    setNewBooking({ name: '', phone: '' });
+  }
+  function selectDay(next: string) {
+    setDay(next);
+    setMonth(next.slice(0, 7));
+    setOnlyDay(true);
+    setAvailabilityTime('');
+    setAvailabilityReady(false);
+  }
+  function resetFilters() {
+    setStatus('todos');
+    setSearch('');
+    setBalanceOnly(false);
+    setOnlyDay(true);
+  }
+  function showBlocks() {
+    setBlockDate(day);
+    setSettingsTab('blocks');
+    switchSection('settings');
+  }
   const summary = monthlySummary(rows, month);
   const monthRows = rows.filter((a) => a.date.startsWith(month));
   const dayRows = rows
@@ -304,40 +415,45 @@ export function Admin() {
         (!onlyDay || a.date === day) &&
         (!balanceOnly || (active(a.status) && paid(a) < a.amount)) &&
         (status === 'todos' || a.status === status) &&
-        `${a.name} ${a.phone} ${a.serviceName}`.toLowerCase().includes(search.toLowerCase())
+        matches(search, a.name, a.phone, a.serviceName)
     )
     .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
 
-  const clients = Object.values(
-    rows.reduce<
-      Record<
-        string,
-        {
-          name: string;
-          phone: string;
-          visits: number;
-          total: number;
-          last: string;
-          appointments: Appointment[];
-        }
-      >
-    >((acc, a) => {
-      const key = a.phone || a.name.toLowerCase().trim();
-      const c = (acc[key] ||= {
-        name: a.name,
-        phone: a.phone,
-        visits: 0,
-        total: 0,
-        last: a.date,
-        appointments: [],
-      });
-      if (a.status === 'concluido') c.visits++;
-      c.total += paid(a);
-      c.last = c.last > a.date ? c.last : a.date;
-      c.appointments.push(a);
-      return acc;
-    }, {})
-  ).filter((c) => `${c.name} ${c.phone}`.toLowerCase().includes(search.toLowerCase()));
+  const clients =
+    section !== 'clients'
+      ? []
+      : Object.values(
+          rows.reduce<
+            Record<
+              string,
+              {
+                name: string;
+                phone: string;
+                visits: number;
+                total: number;
+                last: string;
+                appointments: Appointment[];
+              }
+            >
+          >((acc, a) => {
+            const key = a.phone || a.name.toLowerCase().trim();
+            const c = (acc[key] ||= {
+              name: a.name,
+              phone: a.phone,
+              visits: 0,
+              total: 0,
+              last: a.date,
+              appointments: [],
+            });
+            if (a.status === 'concluido') c.visits++;
+            c.total += paid(a);
+            c.last = c.last > a.date ? c.last : a.date;
+            c.appointments.push(a);
+            return acc;
+          }, Object.create(null))
+        )
+          .filter((c) => matches(search, c.name, c.phone))
+          .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
 
   const clientPageCount = Math.max(1, Math.ceil(clients.length / 12));
   const currentClientPage = Math.min(clientPage, clientPageCount);
@@ -403,244 +519,35 @@ export function Admin() {
     const m = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
     setMonth(m);
     setDay(m + '-01');
+    setAvailabilityTime('');
   }
 
   function switchSection(id: Section) {
     setSection(id);
+    setNotice('');
     setMobileMenu(false);
-    setSearch('');
-    setOnlyDay(id === 'agenda');
-    setBalanceOnly(false);
-    if (id === 'agenda') {
-      setDay(todayISO());
-      setMonth(todayISO().slice(0, 7));
-    }
-    setStatus('todos');
+    setView('list');
+    setClientHistory(null);
+    setAvailabilityTime('');
+    setError('');
+    setCatalogTab('services');
+    resetFilters();
+    window.scrollTo({ top: 0, behavior: 'instant' });
   }
 
-  function shiftDay(delta: number) {
-    const date = new Date(day + 'T12:00:00');
-    date.setDate(date.getDate() + delta);
-    const next = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-    setDay(next);
-    setMonth(next.slice(0, 7));
-    setOnlyDay(true);
-  }
-
-  function quickActions(a: Appointment) {
+  function renderBookings(list: Appointment[], byDay = true, canReset = false) {
     return (
-      <div className="adm-row-actions">
-        {a.status === 'pendente' && (
-          <button
-            disabled={busy}
-            className="adm-button"
-            onClick={() =>
-              run(() => updateBooking({ ...a, status: 'confirmado' }), 'Agendamento confirmado.')
-            }
-          >
-            Confirmar
-          </button>
-        )}
-        {active(a.status) && paid(a) < a.amount && (
-          <button
-            className="adm-button"
-            onClick={() => {
-              openDetail(a);
-              setTimeout(
-                () =>
-                  document.getElementById('admin-payment')?.scrollIntoView({ behavior: 'smooth' }),
-                100
-              );
-            }}
-          >
-            Receber
-          </button>
-        )}
-        <button className="adm-button" onClick={() => openDetail(a)}>
-          Remarcar / editar
-        </button>
-        {a.phone && (
-          <a
-            className="adm-button"
-            href={`https://wa.me/${a.phone.startsWith('55') ? a.phone : '55' + a.phone}`}
-            target="_blank"
-            rel="noreferrer"
-          >
-            WhatsApp <ExternalLink size={13} />
-          </a>
-        )}
-        {['pendente', 'confirmado'].includes(a.status) && (
-          <button
-            disabled={busy}
-            className="adm-button"
-            onClick={() => setConfirm({ appointment: a, status: 'concluido' })}
-          >
-            Concluir
-          </button>
-        )}
-        {active(a.status) && (
-          <button
-            disabled={busy}
-            className="adm-text-button"
-            onClick={() => setConfirm({ appointment: a, status: 'cancelado' })}
-          >
-            Cancelar
-          </button>
-        )}
-      </div>
-    );
-  }
-
-  function appointmentTable(list: Appointment[]) {
-    if (!list.length) {
-      return (
-        <div className="adm-empty">
-          <CalendarDays size={30} />
-          <h3>Nenhum agendamento por aqui</h3>
-          <p>Escolha outra data ou crie um novo atendimento.</p>
-          <button className="adm-button primary" onClick={() => setNewBooking(true)}>
-            <Plus size={16} /> Novo agendamento
-          </button>
-        </div>
-      );
-    }
-
-    return (
-      <>
-        {/* Visualização em tabela (Desktop) */}
-        <div className="adm-table-wrap">
-          <table className="adm-table">
-            <thead>
-              <tr>
-                <th>Cliente</th>
-                <th>Serviço</th>
-                <th>Data e horário</th>
-                <th>Situação</th>
-                <th>Valor</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {list.map((a) => (
-                <tr key={a.id}>
-                  <td>
-                    <button className="adm-client-button" onClick={() => openDetail(a)}>
-                      <span className="adm-avatar">{initial(a.name)}</span>
-                      <span>
-                        <strong>{a.name}</strong>
-                        <small>{a.phone || 'Sem telefone informado'}</small>
-                      </span>
-                    </button>
-                  </td>
-                  <td>
-                    {a.serviceName}
-                    <small>
-                      {a.category === 'natural'
-                        ? 'Bronze natural'
-                        : a.category === 'cabine'
-                          ? 'Bronze em cabine'
-                          : 'Clareamento'}
-                    </small>
-                  </td>
-                  <td>
-                    <strong>{dateLabel(a.date)}</strong>
-                    <small>{a.time}</small>
-                  </td>
-                  <td>
-                    <Badge status={a.status} />
-                  </td>
-                  <td>
-                    <strong>{money(a.amount)}</strong>
-                    <small>
-                      {paid(a) >= a.amount
-                        ? 'Pago integralmente'
-                        : `Pago ${money(paid(a))} · Falta ${money(Math.max(0, a.amount - paid(a)))}`}
-                    </small>
-                  </td>
-                  <td>
-                    {a.serviceId === 'duplo' &&
-                      Number(a.time.slice(0, 2)) >= 12 &&
-                      active(a.status) && (
-                        <span className="adm-rule-warning">Remarcar: Duplo somente de manhã</span>
-                      )}
-                    {quickActions(a)}
-                    <button
-                      className="adm-icon"
-                      onClick={() => openDetail(a)}
-                      aria-label={`Abrir ${a.name}`}
-                    >
-                      <ArrowUpRight size={18} />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Visualização em cards (Mobile) */}
-        <div className="adm-cards-wrap">
-          {list.map((a) => (
-            <article className="adm-app-card" key={a.id}>
-              <div className="adm-app-card-head">
-                <div className="adm-app-card-client">
-                  <span className="adm-avatar">{initial(a.name)}</span>
-                  <div>
-                    <strong>{a.name}</strong>
-                    <small>{a.phone || 'Sem telefone informado'}</small>
-                  </div>
-                </div>
-                <Badge status={a.status} />
-              </div>
-              <div className="adm-app-card-body">
-                <div className="adm-app-card-info">
-                  <span>Serviço</span>
-                  <strong>{a.serviceName}</strong>
-                  <small>
-                    {a.category === 'natural'
-                      ? 'Bronze natural'
-                      : a.category === 'cabine'
-                        ? 'Bronze em cabine'
-                        : 'Clareamento'}
-                  </small>
-                </div>
-                <div className="adm-app-card-info">
-                  <span>Data e horário</span>
-                  <strong>{dateLabel(a.date)}</strong>
-                  <small>{a.time}</small>
-                </div>
-              </div>
-              <div className="adm-app-card-foot">
-                <div className="adm-app-card-amount">
-                  <span>
-                    Valor: <strong>{money(a.amount)}</strong>
-                  </span>
-                  <span
-                    className={`adm-pay-tag ${
-                      paid(a) >= a.amount ? 'pago' : paid(a) > 0 ? 'sinal' : 'pendente'
-                    }`}
-                  >
-                    {paid(a) >= a.amount
-                      ? 'Pago integralmente'
-                      : `Pago ${money(paid(a))} · Falta ${money(Math.max(0, a.amount - paid(a)))}`}
-                  </span>
-                </div>
-                <button
-                  className="adm-button"
-                  onClick={() => openDetail(a)}
-                  aria-label={`Ver detalhes de ${a.name}`}
-                >
-                  Detalhes <ArrowUpRight size={15} />
-                </button>
-              </div>
-              {a.serviceId === 'duplo' && Number(a.time.slice(0, 2)) >= 12 && active(a.status) && (
-                <p className="adm-rule-warning">Remarcar: Bronze Duplo somente pela manhã.</p>
-              )}
-              {quickActions(a)}
-            </article>
-          ))}
-        </div>
-      </>
+      <BookingList
+        list={list}
+        byDay={byDay}
+        open={(a) => openDetail(a)}
+        create={newAppointment}
+        reset={
+          canReset && (search || balanceOnly || status !== 'todos' || !onlyDay)
+            ? resetFilters
+            : undefined
+        }
+      />
     );
   }
 
@@ -655,8 +562,8 @@ export function Admin() {
           <div className="adm-login-icon">
             <Sun size={30} />
           </div>
-          <h1>Seu estúdio, em um só lugar.</h1>
-          <p>Entre para cuidar da agenda e acompanhar cada resultado.</p>
+          <h1>Acessar painel</h1>
+
           {error && (
             <div className="adm-alert" role="alert">
               {error}
@@ -723,17 +630,6 @@ export function Admin() {
         <a href="/admin" className="adm-logo">
           LA MELANINA<span>ESTÚDIO DE BRONZE</span>
         </a>
-        <div className="adm-workspace">
-          <span className="adm-workspace-icon">
-            <Sun size={19} />
-          </span>
-          <span>
-            <strong>Meu estúdio</strong>
-            <small>Painel administrativo</small>
-          </span>
-          <span className="adm-online" />
-        </div>
-        <p className="adm-nav-label">GESTÃO DO ESTÚDIO</p>
         <nav>
           {navigation.map(({ id, label, Icon }) => (
             <button
@@ -744,31 +640,18 @@ export function Admin() {
               <Icon size={iconSize} />
               {label}
               {id === 'agenda' && (
-                <span className="adm-count">
-                  {rows.filter((a) => a.status === 'pendente').length}
+                <span className="adm-count" title="Pendentes no dia selecionado">
+                  {dayRows.filter((a) => a.status === 'pendente').length}
                 </span>
               )}
             </button>
           ))}
         </nav>
         <div className="adm-sidebar-bottom">
-          <div className="adm-tip">
-            <Sparkles size={20} />
-            <strong>Mais tempo para fazer brilhar.</strong>
-            <p>Uma agenda organizada deixa espaço para cuidar de cada cliente.</p>
-          </div>
           <a href="/" target="_blank" rel="noreferrer">
             <ExternalLink size={17} /> Ver meu site
           </a>
-          <button
-            onClick={() =>
-              run(async () => {
-                await logout();
-                setAuthorized(false);
-                setData(null);
-              }, 'Sessão encerrada.')
-            }
-          >
+          <button onClick={endSession}>
             <LogOut size={17} /> Sair do painel
           </button>
           <div className="adm-owner">
@@ -781,122 +664,112 @@ export function Admin() {
         </div>
       </aside>
 
-      {/* Navegação Inferior Mobile */}
       <nav className="adm-mobile-nav" aria-label="Navegação principal">
         {(
           [
-            { id: 'overview', label: 'Início', Icon: LayoutDashboard },
-            { id: 'agenda', label: 'Agenda', Icon: CalendarDays },
-            { id: 'clients', label: 'Clientes', Icon: Users },
-            { id: 'finance', label: 'Financeiro', Icon: Wallet },
+            ['agenda', 'Agenda', CalendarDays],
+            ['clients', 'Clientes', Users],
+            ['new', 'Novo', Plus],
+            ['finance', 'Caixa', Wallet],
+            ['more', 'Mais', Ellipsis],
           ] as const
-        ).map(({ id, label, Icon }) => (
-          <button
-            className={section === id ? 'selected' : ''}
-            key={id}
-            onClick={() => switchSection(id)}
-            aria-current={section === id ? 'page' : undefined}
-          >
-            <Icon size={19} />
-            <span>{label}</span>
-          </button>
-        ))}
-        <button
-          className={mobileMenu || ['services', 'settings'].includes(section) ? 'selected' : ''}
-          onClick={() => setMobileMenu((open) => !open)}
-          aria-expanded={mobileMenu}
-          aria-controls="adm-mobile-more"
-        >
-          <Plus size={19} />
-          <span>Mais</span>
-        </button>
-        {mobileMenu && (
-          <div className="adm-mobile-more" id="adm-mobile-more">
-            {navigation
-              .filter(({ id }) => id === 'services' || id === 'settings')
-              .map(({ id, label, Icon }) => (
-                <button
-                  className={section === id ? 'selected' : ''}
-                  key={id}
-                  onClick={() => switchSection(id)}
-                  aria-current={section === id ? 'page' : undefined}
-                >
-                  <Icon size={18} />
-                  {label}
-                </button>
-              ))}
+        ).map(([id, label, Icon]) => {
+          const chosen =
+            id === 'more'
+              ? mobileMenu || ['overview', 'services', 'settings'].includes(section)
+              : section === id;
+          return (
             <button
+              key={id}
+              className={id === 'new' ? 'lm-new' : chosen ? 'selected' : ''}
+              aria-current={chosen ? 'page' : undefined}
+              aria-label={id === 'new' ? 'Novo agendamento' : label}
+              disabled={id === 'new' && (!data || busy)}
               onClick={() =>
-                run(async () => {
-                  await logout();
-                  setAuthorized(false);
-                  setData(null);
-                }, 'Sessão encerrada.')
+                id === 'more'
+                  ? setMobileMenu(true)
+                  : id === 'new'
+                    ? newAppointment()
+                    : switchSection(id)
               }
             >
-              <LogOut size={18} />
-              Sair
+              <Icon size={22} />
+              <span>{label}</span>
+            </button>
+          );
+        })}
+      </nav>
+      {mobileMenu && (
+        <Modal title="Mais opções" close={() => setMobileMenu(false)}>
+          <div className="lm-menu">
+            <button onClick={showBlocks}>
+              <Ban /> Bloqueios <ChevronRight />
+            </button>
+            <button
+              onClick={() => {
+                setSettingsTab('hours');
+                switchSection('settings');
+              }}
+            >
+              <Clock />
+              Horários de funcionamento <ChevronRight />
+            </button>
+            <button onClick={() => switchSection('services')}>
+              <Sun />
+              Serviços e preços <ChevronRight />
+            </button>
+            <button onClick={() => switchSection('overview')}>
+              <LayoutDashboard />
+              Visão geral <ChevronRight />
+            </button>
+            <a href="/" target="_blank" rel="noreferrer">
+              <ExternalLink />
+              Ver site <ChevronRight />
+            </a>
+            <button onClick={endSession}>
+              <LogOut />
+              Sair do painel
             </button>
           </div>
-        )}
-      </nav>
+        </Modal>
+      )}
 
       <div className="adm-content">
-        <header className="adm-topbar">
-          <div>
-            <span>Meu estúdio</span>
-            <ChevronRight size={14} />
-            <strong>{navigation.find((n) => n.id === section)?.label}</strong>
-          </div>
-          <div className="adm-topbar-right">
-            <span className="adm-live">
-              <i />
-              {demoMode ? 'Prévia local' : 'Conectado ao Supabase'}
-            </span>
-            <span className="adm-avatar small">LM</span>
-          </div>
-        </header>
-
         <main className="adm-main">
-          {demoMode && (
-            <div className="adm-demo-banner">
-              <Sparkles size={15} />
-              <span>
-                <strong>Modo demonstração.</strong> Dados fictícios, salvos só neste navegador.
-                Conexão com Supabase pendente.
-              </span>
+          <header className="lm-mast">
+            <div className="lm-heading">
+              <div>
+                <span>
+                  <Sun size={16} />
+                  La Melanina
+                </span>
+                <h1>{navigation.find((n) => n.id === section)?.label}</h1>
+              </div>
+              <button
+                title="Atualizar"
+                className="lm-reload"
+                aria-label="Atualizar dados"
+                disabled={refreshing || busy}
+                onClick={() => {
+                  setError('');
+                  void refresh();
+                }}
+              >
+                <RefreshCw size={18} />
+              </button>
+              <button
+                disabled={!data || busy}
+                className="adm-button primary lm-create"
+                onClick={newAppointment}
+              >
+                <Plus size={18} />
+                Novo agendamento
+              </button>
             </div>
-          )}
-
-          <div className="adm-page-heading">
-            <div>
-              <p className="adm-eyebrow">
-                LA MELANINA / {section === 'overview' ? 'SEU DIA COM MAIS CONTROLE' : 'GESTÃO'}
-              </p>
-              <h1>
-                {section === 'overview'
-                  ? 'Bem-vinda ao seu estúdio.'
-                  : navigation.find((n) => n.id === section)?.label}
-              </h1>
-              <p>
-                {
-                  {
-                    overview:
-                      'Acompanhe sua agenda, seus atendimentos e o brilho dos seus resultados.',
-                    agenda: 'Cada horário organizado. Cada cliente bem cuidada.',
-                    clients: 'Conheça quem confia no seu trabalho.',
-                    finance: 'Veja o que entrou, o que falta receber e o que você realizou.',
-                    services: 'Seu catálogo e seus preços, sempre atualizados.',
-                    settings: 'Organize suas pausas e a disponibilidade do estúdio.',
-                  }[section]
-                }
-              </p>
-            </div>
-            <button className="adm-button primary" onClick={() => setNewBooking(true)}>
-              <Plus size={18} /> Novo agendamento
-            </button>
-          </div>
-
+            {section === 'agenda' && view !== 'calendar' && (
+              <Week rows={rows} day={day} select={selectDay} />
+            )}
+          </header>
           {error && (
             <div className="adm-alert" role="alert">
               {error}
@@ -906,7 +779,7 @@ export function Admin() {
             </div>
           )}
 
-          {notice && (
+          {notice && !detail && !newBooking && !editService && !editAddon && !mobileMenu && (
             <div className="adm-toast" role="status">
               <Check size={18} />
               {notice}
@@ -922,7 +795,8 @@ export function Admin() {
             </div>
           ) : (
             <>
-              {['overview', 'agenda', 'finance'].includes(section) && (
+              {(['overview', 'finance'].includes(section) ||
+                (section === 'agenda' && view === 'calendar')) && (
                 <div className="adm-period-row">
                   <span>
                     <span className="adm-online" />{' '}
@@ -930,7 +804,7 @@ export function Admin() {
                       ? 'Seu estúdio em números'
                       : section === 'finance'
                         ? 'Resumo do período'
-                        : 'Agendamentos do período'}
+                        : 'Consultar mês'}
                   </span>
                   <div className="adm-period">
                     <button onClick={() => shiftMonth(-1)} aria-label="Mês anterior">
@@ -943,7 +817,7 @@ export function Admin() {
                         type="month"
                         value={month}
                         onInput={(e) => {
-                          if (e.currentTarget.value) setMonth(e.currentTarget.value);
+                          if (e.currentTarget.value) selectDay(e.currentTarget.value + '-01');
                         }}
                       />
                     </label>
@@ -954,7 +828,7 @@ export function Admin() {
                 </div>
               )}
 
-              {['overview', 'finance'].includes(section) && (
+              {section === 'overview' && (
                 <div className="adm-stats">
                   {[
                     {
@@ -1016,7 +890,6 @@ export function Admin() {
                       </div>
                       <RevenueChart rows={rows} month={month} />
                       <div className="adm-chart-footer">
-                        <span>Todo atendimento conta. Todo resultado também.</span>
                         <button onClick={() => switchSection('finance')}>
                           Ver financeiro <ArrowUpRight size={15} />
                         </button>
@@ -1040,9 +913,16 @@ export function Admin() {
                         <span>
                           <i /> Com atendimento
                         </span>
-                        <span>Segundas: fechado</span>
                       </div>
-                      <button className="adm-button adm-month-shortcut" onClick={()=>switchSection('agenda')}>Ver disponibilidade do mês</button>
+                      <button
+                        className="adm-button adm-month-shortcut"
+                        onClick={() => {
+                          switchSection('agenda');
+                          setView('calendar');
+                        }}
+                      >
+                        Ver disponibilidade do mês
+                      </button>
                     </section>
                   </div>
 
@@ -1064,7 +944,7 @@ export function Admin() {
                       <button
                         className="adm-text-button"
                         onClick={() => {
-                          setSection('agenda');
+                          switchSection('agenda');
                           setOnlyDay(true);
                           setMonth(day.slice(0, 7));
                         }}
@@ -1072,248 +952,173 @@ export function Admin() {
                         Ver agenda completa <ArrowUpRight size={16} />
                       </button>
                     </div>
-                    {appointmentTable(dayRows)}
+                    {renderBookings(dayRows)}
                   </section>
                 </div>
               )}
 
               {section === 'agenda' && (
-                <div className="adm-agenda-workspace">
-                  <MonthAvailability data={data} month={month} selected={day} serviceId={availabilityService}
-                    onService={id=>{setAvailabilityService(id);setAvailabilityTime('');}}
-                    onDay={date=>{setDay(date);setOnlyDay(true);setSearch('');setStatus('todos');setBalanceOnly(false);setAvailabilityTime('');requestAnimationFrame(()=>document.getElementById('adm-selected-day')?.scrollIntoView({block:'start',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'}));}}/>
-                  <div className="adm-agenda-toolbar" id="adm-selected-day">
-                    <div>
-                      <h2>
-                        {onlyDay
-                          ? day === todayISO()
-                            ? 'Agenda de hoje'
-                            : dateLabel(day)
-                          : 'Agenda do mês'}
-                      </h2>
-                      <p>Atendimentos, recebimentos e vagas em um só lugar.</p>
-                    </div>
-                    <div className="adm-day-navigation">
-                      <button className="adm-button" onClick={()=>document.getElementById('adm-month-title')?.scrollIntoView({block:'start'})}>Ver mês</button>
-                      <button
-                        className="adm-button"
-                        aria-label="Dia anterior"
-                        onClick={() => shiftDay(-1)}
-                      >
-                        <ChevronLeft size={18} />
-                      </button>
-                      <button
-                        className="adm-button"
-                        onClick={() => {
-                          setDay(todayISO());
-                          setMonth(todayISO().slice(0, 7));
-                          setOnlyDay(true);
-                        }}
-                      >
-                        Hoje
-                      </button>
-                      <button
-                        className="adm-button"
-                        onClick={() => {
-                          const d = new Date(todayISO() + 'T12:00:00');
-                          d.setDate(d.getDate() + 1);
-                          const next = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-                          setDay(next);
-                          setMonth(next.slice(0, 7));
-                          setOnlyDay(true);
-                        }}
-                      >
-                        Amanhã
-                      </button>
-                      <button
-                        className="adm-button"
-                        aria-label="Próximo dia"
-                        onClick={() => shiftDay(1)}
-                      >
-                        <ChevronRight size={18} />
-                      </button>
-                    </div>
+                <>
+                  <div className="lm-tabs" role="group" aria-label="Agenda">
+                    <button
+                      aria-pressed={view === 'list'}
+                      onClick={() => {
+                        setView('list');
+                        setAvailabilityTime('');
+                      }}
+                    >
+                      Atendimentos
+                    </button>
+                    <button
+                      aria-pressed={view === 'free'}
+                      onClick={() => {
+                        setView('free');
+                        setAvailabilityTime('');
+                        setOnlyDay(true);
+                      }}
+                    >
+                      Vagas livres
+                    </button>
+                    <button aria-pressed={view === 'calendar'} onClick={() => setView('calendar')}>
+                      Ver mês
+                    </button>
                   </div>
-                  <div className="adm-agenda-summary">
-                    <div>
-                      <span>Atendimentos no dia</span>
-                      <strong>{dayRows.length}</strong>
-                    </div>
-                    <div>
-                      <span>Recebido no dia selecionado</span>
-                      <strong>
-                        {money(
-                          rows.reduce(
-                            (total, a) =>
-                              total +
-                              a.payments
-                                .filter((p) => p.date === day)
-                                .reduce((v, p) => v + p.amount, 0),
-                            0
-                          )
-                        )}
-                      </strong>
-                    </div>
-                    <div>
-                      <span>Saldo dos atendimentos do dia</span>
-                      <strong>
-                        {money(dayRows.reduce((v, a) => v + Math.max(0, a.amount - paid(a)), 0))}
-                      </strong>
-                    </div>
-                  </div>
-                  <section className="adm-card">
-                    <div className="adm-filters">
-                      <label className="adm-search">
-                        <Search size={17} />
-                        <input
-                          aria-label="Buscar agendamentos"
-                          placeholder="Buscar cliente ou serviço…"
-                          value={search}
-                          onChange={(e) => setSearch(e.target.value)}
-                        />
-                      </label>
-                      <select
-                        aria-label="Filtrar situação"
-                        value={status}
-                        onChange={(e) => setStatus(e.target.value)}
-                      >
-                        <option value="todos">Todas as situações</option>
-                        {Object.entries(labels).map(([k, v]) => (
-                          <option value={k} key={k}>
-                            {v}
-                          </option>
-                        ))}
-                      </select>
-                      <label className="adm-check">
-                        <input
-                          type="checkbox"
-                          checked={onlyDay}
-                          onChange={(e) => setOnlyDay(e.target.checked)}
-                        />
-                        Por dia
-                      </label>
-                      {onlyDay && (
-                        <input
-                          aria-label="Dia da agenda"
-                          type="date"
-                          value={day}
-                          onInput={(e) => {
-                            setDay(e.currentTarget.value);
-                            setMonth(e.currentTarget.value.slice(0, 7));
-                          }}
-                        />
-                      )}
-                      <button className="adm-button" onClick={exportCSV}>
-                        <Download size={16} /> Exportar
-                      </button>
-                    </div>
-                    <div className="adm-agenda-options">
-                      <label className="adm-check">
-                        <input
-                          type="checkbox"
-                          checked={balanceOnly}
-                          onChange={(e) => setBalanceOnly(e.target.checked)}
-                        />
-                        Somente saldo pendente
-                      </label>
-                      <button className="adm-text-button" disabled={busy} onClick={refresh}>
-                        <RefreshCw size={15} /> Atualizar agenda
-                      </button>
-                    </div>
-                    {onlyDay ? (
-                      <>
-                        {[
-                          [
-                            'Manhã',
-                            filtered.filter(
-                              (a) => a.category !== 'natural' && Number(a.time.slice(0, 2)) < 12
-                            ),
-                          ],
-                          [
-                            'Tarde e noite',
-                            filtered.filter(
-                              (a) => a.category !== 'natural' && Number(a.time.slice(0, 2)) >= 12
-                            ),
-                          ],
-                          ['Bronze natural', filtered.filter((a) => a.category === 'natural')],
-                        ].map(([label, list]) => (
-                          <section className="adm-agenda-period" key={label as string}>
-                            <h3>
-                              {label as string}
-                              <span>{(list as Appointment[]).length}</span>
-                            </h3>
-                            {appointmentTable(list as Appointment[])}
-                          </section>
-                        ))}
-                      </>
-                    ) : (
-                      appointmentTable(filtered)
-                    )}
-                    <div className="adm-table-footer">
-                      {filtered.length} agendamento(s) encontrado(s)
-                    </div>
-                  </section>
-                  {data && (
-                    <section className="adm-card adm-availability-panel">
-                      <h2>Consultar vagas livres</h2>
-                      <p>Escolha o serviço e toque em uma vaga para criar um agendamento.</p>
-                      <div className="adm-form-grid">
-                        <Field label="Serviço">
-                          <select
-                            value={availabilityService}
-                            onChange={(e) => {
-                              setAvailabilityService(e.target.value);
-                              setAvailabilityTime('');
-                            }}
-                          >
-                            {data.services
-                              .filter((s) => s.active)
-                              .map((s) => (
-                                <option value={s.id} key={s.id}>
-                                  {s.name}
-                                </option>
-                              ))}
-                          </select>
-                        </Field>
-                        <Field label="Data">
-                          <input
-                            type="date"
-                            value={day}
-                            onChange={(e) => {
-                              if (e.target.value) {
-                                setDay(e.target.value);
-                                setMonth(e.target.value.slice(0, 7));
-                                setAvailabilityTime('');
-                              }
-                            }}
-                          />
-                        </Field>
-                      </div>
-                      <Availability
-                        date={day}
-                        serviceId={availabilityService}
-                        value={availabilityTime}
-                        onChange={setAvailabilityTime}
-                        revision={availabilityRevision}
-                        onReady={setAvailabilityReady}
-                      />
-                      <button
-                        className="adm-button primary"
-                        disabled={!availabilityTime || !availabilityReady}
-                        onClick={() => setNewBooking(true)}
-                      >
-                        Agendar nesta vaga
-                      </button>
-                      {data.blocks
-                        .filter((b) => b.date === day)
-                        .map((b) => (
-                          <p className="adm-rule-warning" key={b.id}>
-                            Bloqueado: {blockLabel(b.time)} · {b.reason}
-                          </p>
-                        ))}
-                    </section>
+                  {view === 'calendar' && (
+                    <MonthAvailability
+                      data={data}
+                      month={month}
+                      selected={day}
+                      serviceId={availabilityService}
+                      onService={(id) => {
+                        setAvailabilityService(id);
+                        setAvailabilityTime('');
+                      }}
+                      onDay={(date) => {
+                        selectDay(date);
+                        resetFilters();
+                        setView('free');
+                        window.scrollTo({ top: 0, behavior: 'instant' });
+                      }}
+                    />
                   )}
-                </div>
+                  {view !== 'calendar' && (
+                    <div className="lm-agenda-layout">
+                      <div>
+                        {data.blocks
+                          .filter((b) => b.date === day && (onlyDay || view === 'free'))
+                          .map((b) => (
+                            <button className="lm-block" key={b.id} onClick={showBlocks}>
+                              <Ban size={16} />
+                              <span>Bloqueio · {blockLabel(b.time)}</span>
+                              <ChevronRight size={16} />
+                            </button>
+                          ))}
+                        {view === 'list' && (
+                          <>
+                            <AgendaFilters
+                              {...{
+                                status,
+                                setStatus,
+                                search,
+                                setSearch,
+                                balanceOnly,
+                                setBalanceOnly,
+                                onlyDay,
+                                setOnlyDay,
+                                exportCSV,
+                              }}
+                            />
+                            <div className="lm-day-title">
+                              <h2>
+                                {onlyDay
+                                  ? (day === todayISO()
+                                      ? 'Hoje'
+                                      : new Date(day + 'T12:00:00').toLocaleDateString('pt-BR', {
+                                          weekday: 'long',
+                                        })) +
+                                    ', ' +
+                                    Number(day.slice(-2)) +
+                                    ' de ' +
+                                    new Date(day + 'T12:00:00').toLocaleDateString('pt-BR', {
+                                      month: 'long',
+                                    })
+                                  : monthName(month)}
+                              </h2>
+                              {onlyDay && (
+                                <button onClick={showBlocks}>
+                                  <Ban size={15} />
+                                  Bloquear
+                                </button>
+                              )}
+                            </div>
+                            {renderBookings(filtered, onlyDay, true)}
+                          </>
+                        )}
+                        {view === 'free' && !availabilityService && (
+                          <p className="lm-blank adm-empty">
+                            Cadastre um serviço ativo para consultar as vagas.
+                          </p>
+                        )}
+                        {view === 'free' && availabilityService && (
+                          <section className="adm-card adm-availability-panel">
+                            <div>
+                              <Field label="Serviço">
+                                <select
+                                  value={availabilityService}
+                                  onChange={(e) => {
+                                    setAvailabilityService(e.target.value);
+                                    setAvailabilityTime('');
+                                  }}
+                                >
+                                  {data.services
+                                    .filter((s) => s.active)
+                                    .map((s) => (
+                                      <option value={s.id} key={s.id}>
+                                        {s.name}
+                                      </option>
+                                    ))}
+                                </select>
+                              </Field>
+                            </div>
+                            <Availability
+                              date={day}
+                              serviceId={availabilityService}
+                              value={availabilityTime}
+                              onChange={setAvailabilityTime}
+                              revision={availabilityRevision}
+                              onReady={setAvailabilityReady}
+                            />
+                            <button
+                              className="adm-button primary"
+                              disabled={!availabilityTime || !availabilityReady}
+                              onClick={() => {
+                                setError('');
+                                setNewBooking({ name: '', phone: '' });
+                              }}
+                            >
+                              Agendar nesta vaga
+                            </button>
+                          </section>
+                        )}
+                      </div>
+                      <aside className="lm-side">
+                        <details
+                          className="lm-daily"
+                          open={window.matchMedia('(min-width: 1140px)').matches}
+                        >
+                          <summary>
+                            Resumo de {dateLabel(day)} <ChevronDown size={18} />
+                          </summary>
+                          <DaySummary day={day} rows={rows} />
+                        </details>
+                        <button className="adm-button" onClick={showBlocks}>
+                          <Ban size={16} />
+                          Gerenciar bloqueios
+                        </button>
+                      </aside>
+                    </div>
+                  )}
+                </>
               )}
 
               {section === 'clients' && (
@@ -1328,51 +1133,71 @@ export function Admin() {
                         placeholder="Buscar por nome ou telefone…"
                       />
                     </label>
-                    <span>{clients.length} clientes cadastradas pela agenda</span>
+                    <span>
+                      {clients.length} {clients.length === 1 ? 'cliente' : 'clientes'}
+                    </span>
                   </div>
-                  <div className="adm-client-grid">
+
+                  <div className="lm-list">
                     {visibleClients.map((c) => (
-                      <section
-                        className="adm-card adm-client-card"
-                        key={c.phone || c.name.toLowerCase().trim()}
+                      <button
+                        className="lm-customer"
+                        key={c.phone || c.name}
+                        onClick={() => setClientHistory(c.phone || c.name.toLowerCase().trim())}
                       >
-                        <span className="adm-avatar large">{initial(c.name)}</span>
-                        <h2>{c.name}</h2>
-                        <p>{c.phone || 'Telefone não informado'}</p>
-                        <div>
-                          <span>
-                            <strong>{c.visits}</strong>Atendimentos
-                          </span>
-                          <span>
-                            <strong>{money(c.total)}</strong>Recebido
-                          </span>
-                        </div>
-                        <small>Último agendamento: {dateLabel(c.last)}</small>
-                        {c.phone && (
-                          <a
-                            className="adm-button"
-                            href={`https://wa.me/${
-                              c.phone.startsWith('55') ? c.phone : '55' + c.phone
-                            }`}
-                            target="_blank"
-                            rel="noreferrer"
-                          >
-                            Abrir WhatsApp <ExternalLink size={15} />
-                          </a>
-                        )}
-                        <button
-                          className="adm-text-button"
-                          onClick={() => {
-                            setSection('agenda');
-                            setSearch(c.name);
-                            setMonth(c.last.slice(0, 7));
-                          }}
-                        >
-                          Ver agendamentos <ArrowUpRight size={15} />
-                        </button>
-                      </section>
+                        <span className="adm-avatar">{initial(c.name)}</span>
+                        <span>
+                          <strong>{c.name}</strong>
+                          <small>{c.phone || 'Sem telefone'}</small>
+                        </span>
+                        <span>
+                          <small>Última reserva</small>
+                          {dateLabel(c.last)}
+                        </span>
+                        <ChevronRight size={17} />
+                      </button>
                     ))}
                   </div>
+                  {clientHistory &&
+                    !detail &&
+                    !newBooking &&
+                    clients
+                      .filter((c) => (c.phone || c.name.toLowerCase().trim()) === clientHistory)
+                      .map((c) => (
+                        <Modal
+                          key={clientHistory}
+                          title={c.name}
+                          close={() => setClientHistory(null)}
+                        >
+                          <div className="lm-client-history">
+                            <p>
+                              {c.visits} atendimentos · {money(c.total)} recebidos
+                            </p>
+                            {c.phone && (
+                              <a
+                                href={whatsapp(c.phone)}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="adm-button"
+                              >
+                                <MessageCircle size={16} />
+                                WhatsApp · {c.phone}
+                              </a>
+                            )}
+                            <button
+                              className="adm-button primary"
+                              onClick={() => {
+                                setError('');
+                                setNewBooking({ name: c.name, phone: c.phone });
+                              }}
+                            >
+                              <Plus size={16} />
+                              Agendar
+                            </button>
+                            {renderBookings(c.appointments, false)}
+                          </div>
+                        </Modal>
+                      ))}
                   {clients.length > 0 && (
                     <nav className="adm-client-pagination" aria-label="Páginas de clientes">
                       <span aria-live="polite">
@@ -1407,38 +1232,43 @@ export function Admin() {
 
               {section === 'finance' && (
                 <div className="adm-finance">
-                  <div className="adm-overview-grid">
-                    <section className="adm-card adm-chart">
-                      <div className="adm-card-heading">
-                        <h2>Entradas do mês</h2>
-                        <Wallet size={19} />
-                      </div>
-                      <RevenueChart rows={rows} month={month} />
-                    </section>
-                    <section className="adm-card">
-                      <div className="adm-card-heading">
-                        <h2>Serviços concluídos</h2>
-                        <Sun size={19} />
-                      </div>
-                      <div className="adm-service-ranking">
-                        {data.services.map((s) => {
-                          const n = monthRows.filter(
-                            (a) => a.serviceId === s.id && a.status === 'concluido'
-                          );
-                          return n.length ? (
-                            <div key={s.id}>
-                              <span>
-                                {s.name}
-                                <small>{n.length} atendimento(s)</small>
-                              </span>
-                              <strong>{money(n.reduce((v, a) => v + a.amount, 0))}</strong>
-                            </div>
-                          ) : null;
-                        })}
-                        {!summary.completed && <p>Nenhum atendimento concluído neste mês.</p>}
-                      </div>
-                    </section>
-                  </div>
+                  <details className="lm-reports">
+                    <summary>
+                      Gráfico e serviços concluídos <ChevronDown size={18} />
+                    </summary>
+                    <div className="adm-overview-grid">
+                      <section className="adm-card adm-chart">
+                        <div className="adm-card-heading">
+                          <h2>Entradas do mês</h2>
+                          <Wallet size={19} />
+                        </div>
+                        <RevenueChart rows={rows} month={month} />
+                      </section>
+                      <section className="adm-card">
+                        <div className="adm-card-heading">
+                          <h2>Serviços concluídos</h2>
+                          <Sun size={19} />
+                        </div>
+                        <div className="adm-service-ranking">
+                          {data.services.map((s) => {
+                            const n = monthRows.filter(
+                              (a) => a.serviceId === s.id && a.status === 'concluido'
+                            );
+                            return n.length ? (
+                              <div key={s.id}>
+                                <span>
+                                  {s.name}
+                                  <small>{n.length} atendimento(s)</small>
+                                </span>
+                                <strong>{money(n.reduce((v, a) => v + a.amount, 0))}</strong>
+                              </div>
+                            ) : null;
+                          })}
+                          {!summary.completed && <p>Nenhum atendimento concluído neste mês.</p>}
+                        </div>
+                      </section>
+                    </div>
+                  </details>
                   <section className="adm-card">
                     <div className="adm-card-heading">
                       <div>
@@ -1486,7 +1316,7 @@ export function Admin() {
                                 </button>
                                 <p>{a.serviceName}</p>
                                 <small>
-                                  {dateLabel(a.date)} · {a.time}
+                                  {dateLabel(a.date)} · {naturalSlotLabel(a.time)}
                                 </small>
                               </div>
                               <div className="adm-finance-value">
@@ -1494,7 +1324,7 @@ export function Admin() {
                                 <small>Recebido: {money(paid(a))}</small>
                                 <button
                                   className="adm-button primary"
-                                  onClick={() => openDetail(a)}
+                                  onClick={() => openDetail(a, 'pay')}
                                 >
                                   Receber
                                 </button>
@@ -1580,97 +1410,142 @@ export function Admin() {
 
               {section === 'services' && (
                 <>
-                  <div className="adm-catalog-toolbar">
-                    <h2>Serviços</h2>
+                  <div className="lm-tabs">
                     <button
-                      className="adm-button primary"
-                      onClick={() => {
-                        setError('');
-                        setEditService({
-                          id: catalogId(),
-                          name: '',
-                          desc: '',
-                          price: 0,
-                          duration: 180,
-                          category: 'natural',
-                          active: true,
-                        });
-                      }}
+                      aria-pressed={catalogTab === 'services'}
+                      onClick={() => setCatalogTab('services')}
                     >
-                      <Plus size={18} />
-                      Novo serviço
+                      Serviços
+                    </button>
+                    <button
+                      aria-pressed={catalogTab === 'extras'}
+                      onClick={() => setCatalogTab('extras')}
+                    >
+                      Adicionais
                     </button>
                   </div>
-                  <div className="adm-client-grid">
-                    {data.services.map((s) => (
-                      <section className="adm-card adm-service-card" key={s.id}>
-                        <div>
-                          <span
-                            className={
-                              'adm-stat-icon ' + (s.category === 'natural' ? 'gold' : 'rose')
-                            }
-                          >
-                            <Sun size={22} />
-                          </span>
-                          <span className={'adm-badge ' + (s.active ? 'confirmado' : 'cancelado')}>
-                            {s.active ? 'Disponível' : 'Pausado'}
-                          </span>
-                        </div>
-                        <small>
-                          {s.category === 'natural'
-                            ? 'BRONZE NATURAL'
-                            : s.category === 'cabine'
-                              ? 'BRONZE EM CABINE'
-                              : 'CLAREAMENTO'}
-                        </small>
-                        <h2>{s.name}</h2>
-                        <p>{s.desc}</p>
-                        <strong>{money(s.price)}</strong>
-                        <span className="adm-duration">
-                          <Clock size={15} />
-                          {s.category === 'natural'
-                            ? 'Horário de chegada'
-                            : s.duration + ' minutos'}
-                        </span>
-                        <button className="adm-button" onClick={() => setEditService({ ...s })}>
-                          Editar serviço <ArrowUpRight size={16} />
+                  {catalogTab === 'services' ? (
+                    <>
+                      <div className="adm-catalog-toolbar">
+                        <label className="adm-search">
+                          <Search size={18} />
+                          <input
+                            type="search"
+                            placeholder="Buscar serviço"
+                            aria-label="Buscar serviço"
+                            value={search}
+                            onChange={(e) => setSearch(e.target.value)}
+                          />
+                        </label>
+                        <button
+                          className="adm-button primary"
+                          onClick={() => {
+                            setError('');
+                            setEditService({
+                              id: catalogId(),
+                              name: '',
+                              desc: '',
+                              price: 0,
+                              duration: 180,
+                              category: 'natural',
+                              active: true,
+                            });
+                          }}
+                        >
+                          <Plus size={18} />
+                          Novo serviço
                         </button>
-                      </section>
-                    ))}
-                  </div>
-                  <section className="adm-card">
-                    <div className="adm-card-heading">
-                      <h2>Adicionais</h2>
-                      <button
-                        className="adm-button primary"
-                        onClick={() => {
-                          setError('');
-                          setEditAddon({ id: catalogId(), name: '', price: 0 });
-                        }}
-                      >
-                        <Plus size={18} />
-                        Novo adicional
-                      </button>
-                    </div>
-                    <div className="adm-addons">
-                      {data.addons.map((a) => (
-                        <div key={a.id}>
-                          <span>{a.name}</span>
-                          <strong>{money(a.price)}</strong>
-                          <button
-                            className="adm-text-button"
-                            onClick={() => setEditAddon({ ...a })}
-                          >
-                            Editar
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  </section>
+                      </div>
+
+                      <div className="lm-list">
+                        {data.services
+                          .filter((s) => matches(search, s.name, '', s.category))
+                          .map((s) => (
+                            <button
+                              className="lm-customer"
+                              key={s.id}
+                              onClick={() => {
+                                setError('');
+                                setEditService({ ...s });
+                              }}
+                            >
+                              <span>
+                                <strong>{s.name}</strong>
+                                <small>
+                                  {!s.active ? 'Pausado · ' : ''}
+                                  {
+                                    {
+                                      natural: 'Bronze natural',
+                                      cabine: 'Cabine',
+                                      clareamento: 'Clareamento',
+                                    }[s.category]
+                                  }{' '}
+                                  · {s.duration} min
+                                </small>
+                              </span>
+                              <strong>{money(s.price)}</strong>
+                              <Pencil size={17} />
+                            </button>
+                          ))}
+                        {!data.services.some((s) => matches(search, s.name, '', s.category)) && (
+                          <p className="adm-empty">Nenhum serviço encontrado.</p>
+                        )}
+                      </div>
+                    </>
+                  ) : (
+                    <section className="adm-card">
+                      <div className="adm-card-heading">
+                        <h2>Adicionais</h2>
+                        <button
+                          className="adm-button primary"
+                          onClick={() => {
+                            setError('');
+                            setEditAddon({ id: catalogId(), name: '', price: 0 });
+                          }}
+                        >
+                          <Plus size={18} />
+                          Novo adicional
+                        </button>
+                      </div>
+                      <div className="adm-addons">
+                        {data.addons.map((a) => (
+                          <div key={a.id}>
+                            <span>{a.name}</span>
+                            <strong>{money(a.price)}</strong>
+                            <button
+                              className="adm-text-button"
+                              onClick={() => {
+                                setError('');
+                                setEditAddon({ ...a });
+                              }}
+                            >
+                              Editar
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </section>
+                  )}
                 </>
               )}
 
-              {section === 'settings' && data && (
+              {section === 'settings' && (
+                <div className="lm-tabs">
+                  <button
+                    aria-pressed={settingsTab === 'blocks'}
+                    onClick={() => setSettingsTab('blocks')}
+                  >
+                    Bloqueios
+                  </button>
+                  <button
+                    aria-pressed={settingsTab === 'hours'}
+                    onClick={() => setSettingsTab('hours')}
+                  >
+                    Horários semanais
+                  </button>
+                </div>
+              )}
+              {section === 'settings' && settingsTab === 'hours' && (
                 <BookingHoursEditor
                   hours={data.bookingHours}
                   busy={busy}
@@ -1680,15 +1555,13 @@ export function Admin() {
                 />
               )}
 
-              {section === 'settings' && (
+              {section === 'settings' && settingsTab === 'blocks' && (
                 <div className="adm-settings-grid">
                   <section className="adm-card">
                     <div className="adm-card-heading">
                       <div>
-                        <h2>Bloquear disponibilidade</h2>
-                        <p>Escolha o que ficará indisponível para novas reservas.</p>
+                        <h2>Novo bloqueio</h2>
                       </div>
-                      <Ban size={19} />
                     </div>
                     <form
                       className="adm-form"
@@ -1721,7 +1594,7 @@ export function Admin() {
                       </Field>
                       <Field label="O que deseja bloquear?">
                         <select value={blockType} onChange={(e) => setBlockType(e.target.value)}>
-                          <option value="dia">Dia inteiro — todos os serviços</option>
+                          <option value="dia">Dia inteiro</option>
                           <optgroup label="Cabine e clareamento">
                             <option value={periods[0]}>Manhã — das 08h às 12h</option>
                             <option value={periods[1]}>Tarde — das 15h às 20h</option>
@@ -1748,15 +1621,18 @@ export function Admin() {
                           <select value={blockSlot} onChange={(e) => setBlockSlot(e.target.value)}>
                             {naturalTimes.map((slot) => (
                               <option key={slot} value={slot}>
-                                {slot}
+                                {naturalSlotLabel(slot)}
                               </option>
                             ))}
                           </select>
                         </Field>
                       )}
                       <p className="adm-help">
-                        Um horário bloqueia uma hora a partir do início. O bronze natural usa vagas
-                        numeradas; períodos da manhã e da tarde valem para cabine e clareamento.
+                        {blockType === 'dia'
+                          ? 'Todos os serviços ficarão indisponíveis nesta data.'
+                          : blockType === 'vaga-natural'
+                            ? 'Apenas esta reserva de bronze natural ficará indisponível.'
+                            : 'Este bloqueio vale para cabine e clareamento.'}
                       </p>
                       <Field label="Motivo">
                         <input
@@ -1778,328 +1654,457 @@ export function Admin() {
                       <h2>Horários bloqueados</h2>
                     </div>
                     <div className="adm-block-list">
-                      {data.blocks.map((b) => (
-                        <div key={b.id}>
-                          <span>
-                            <strong>
-                              {dateLabel(b.date)} • {blockLabel(b.time)}
-                            </strong>
-                            <small>{b.reason}</small>
-                          </span>
-                          <button
-                            disabled={busy}
-                            className="adm-button"
-                            onClick={() => run(() => removeBlock(b.id), 'Horário liberado.')}
-                          >
-                            Liberar
-                          </button>
-                        </div>
-                      ))}
-                      {!data.blocks.length && <p>Nenhum bloqueio cadastrado.</p>}
+                      <label className="adm-check">
+                        <input
+                          type="checkbox"
+                          checked={pastBlocks}
+                          onChange={(e) => setPastBlocks(e.target.checked)}
+                        />
+                        Incluir anteriores
+                      </label>
+                      {data.blocks
+                        .filter((b) => pastBlocks || b.date >= todayISO())
+                        .sort(
+                          (a, b) =>
+                            Number(b.date === blockDate) - Number(a.date === blockDate) ||
+                            a.date.localeCompare(b.date)
+                        )
+                        .map((b) => (
+                          <div key={b.id}>
+                            <span>
+                              <strong>
+                                {dateLabel(b.date)} • {blockLabel(b.time)}
+                              </strong>
+                              <small>{b.reason}</small>
+                            </span>
+                            <button
+                              disabled={busy}
+                              className="adm-button"
+                              onClick={() => {
+                                if (
+                                  window.confirm(
+                                    'Liberar ' +
+                                      blockLabel(b.time) +
+                                      ' em ' +
+                                      dateLabel(b.date) +
+                                      '?'
+                                  )
+                                )
+                                  void run(() => removeBlock(b.id), 'Bloqueio removido.');
+                              }}
+                            >
+                              Liberar
+                            </button>
+                          </div>
+                        ))}
+                      {!data.blocks.some((b) => pastBlocks || b.date >= todayISO()) && (
+                        <p>Nenhum bloqueio neste período.</p>
+                      )}
                     </div>
-                  </section>
-
-                  <section className="adm-card adm-connection">
-                    <h2>Funcionamento do estúdio</h2>
-                    <p>
-                      Escolha os dias de funcionamento e os horários em Disponibilidade para as
-                      clientes. É possível abrir também às segundas-feiras.
-                    </p>
-                    <p>
-                      Bronze natural: 14 reservas por dia, sem horário escolhido. Sábado: 08h às 11h e
-                      14h às 16h; domingo: 08h às 12h. Cabine e clareamento compartilham a agenda de
-                      horários.
-                    </p>
-                    <h2>Conexão e acesso</h2>
-                    <p>
-                      {demoMode
-                        ? 'Demonstração ativa. O Supabase permitirá compartilhar dados entre celular e computador com acesso por e-mail e senha.'
-                        : 'Conexão Supabase ativa. Somente contas autorizadas podem acessar dados administrativos.'}
-                    </p>
-                    <p>
-                      Alterações de preço valem para novas reservas. Atendimentos antigos mantêm o
-                      valor combinado.
-                    </p>
                   </section>
                 </div>
               )}
             </>
           )}
-
-          <footer className="adm-footer">
-            <span>
-              LA MELANINA <i /> Gestão com cuidado.
-            </span>
-            <span>{demoMode ? 'Demonstração local' : 'Painel administrativo'}</span>
-          </footer>
         </main>
       </div>
 
       {newBooking && data && (
         <NewBooking
-          initialDate={section === 'agenda' ? day : todayISO()}
-          initialService={availabilityTime ? availabilityService : undefined}
-          initialTime={availabilityTime}
-          error={error}
-          hours={data.bookingHours}
+          initialDate={['agenda', 'overview'].includes(section) ? day : todayISO()}
+          client={newBooking}
+          initialService={section === 'agenda' && view === 'free' ? availabilityService : undefined}
+          initialTime={view === 'free' ? availabilityTime : undefined}
           services={data.services}
           addons={data.addons}
           busy={busy}
-          close={() => setNewBooking(false)}
+          close={() => {
+            if (!busy) {
+              setNewBooking(null);
+              setError('');
+            }
+          }}
           save={(input) =>
             run(
               () => createBooking(input, true),
               'Agendamento criado.',
-              () => setNewBooking(false)
+              () => {
+                setNewBooking(null);
+                switchSection('agenda');
+                selectDay(input.date);
+              }
             )
           }
         />
       )}
 
-      {detail && (
-        <Modal title="Detalhes do agendamento" close={() => setDetail(null)}>
-          <div className="adm-detail-modal-content">
-            {error && (
-              <p className="adm-slot-error" role="alert">
-                {error}
+      {detail && original && (
+        <Modal title="Agendamento" close={closeDetail}>
+          <div className="lm-record">
+            <div className="lm-identity">
+              <span className="adm-avatar">{initial(original.name)}</span>
+              <div>
+                <strong>{original.name}</strong>
+                <small>
+                  {original.serviceName} · {money(original.amount)}
+                </small>
+              </div>
+              {original.phone && (
+                <a
+                  aria-label="Abrir WhatsApp"
+                  href={whatsapp(original.phone)}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <MessageCircle size={21} />
+                </a>
+              )}
+            </div>
+            <div className="lm-tabs">
+              <button aria-pressed={detailTab === 'edit'} onClick={() => setDetailTab('edit')}>
+                Editar
+              </button>
+              <button aria-pressed={detailTab === 'pay'} onClick={() => setDetailTab('pay')}>
+                Pagamento
+              </button>
+              <button
+                aria-pressed={detailTab === 'history'}
+                onClick={() => setDetailTab('history')}
+              >
+                Histórico
+              </button>
+            </div>
+            {changedElsewhere && (
+              <p className="adm-form-error" role="alert">
+                A reserva mudou em outro dispositivo. Feche e abra novamente para conferir.
               </p>
             )}
-            <div className="adm-detail-hero">
-              <span className="adm-avatar large">{initial(detail.name)}</span>
-              <div className="adm-detail-hero-info">
-                <h3>{detail.name}</h3>
-                <p>
-                  {detail.serviceName} • {dateLabel(detail.date)} às {detail.time}
-                </p>
-                <Badge status={detail.status} />
-              </div>
-              <div className="adm-detail-hero-price">
-                <small>Total</small>
-                <strong>{money(detail.amount)}</strong>
-              </div>
-            </div>
-
-            {/* Ações rápidas de destaque no topo */}
-            <div className="adm-detail-quick-actions">
-              {['pendente', 'confirmado'].includes(detail.status) && (
+            {detailTab === 'edit' && (
+              <form
+                className="lm-edit"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (
+                    !dirty ||
+                    busy ||
+                    changedElsewhere ||
+                    (active(detail.status) && timeChanged && !detailReady)
+                  )
+                    return;
+                  if (
+                    original.status !== detail.status &&
+                    ['cancelado', 'concluido', 'faltou'].includes(detail.status)
+                  ) {
+                    setConfirm({ appointment: detail, status: detail.status });
+                    return;
+                  }
+                  run(
+                    () => updateBooking(detail),
+                    'Agendamento atualizado.',
+                    () => {
+                      setDetail(null);
+                      if (section === 'agenda' && timeChanged) {
+                        selectDay(detail.date);
+                        resetFilters();
+                      }
+                    }
+                  );
+                }}
+              >
                 <button
+                  className="lm-reschedule"
                   type="button"
-                  disabled={busy}
-                  className="adm-button success"
-                  onClick={() => setConfirm({ appointment: detail, status: 'concluido' })}
+                  aria-expanded={reschedule}
+                  disabled={!active(detail.status)}
+                  onClick={() => setReschedule(!reschedule)}
                 >
-                  <Check size={16} /> Concluir atendimento
+                  <CalendarClock size={21} />
+                  <strong>
+                    {dateLabel(detail.date)} · {naturalSlotLabel(detail.time) || 'Escolha uma vaga'}
+                  </strong>
+                  {active(detail.status) && (
+                    <>
+                      {reschedule ? 'Fechar' : 'Remarcar'} <ChevronDown size={16} />
+                    </>
+                  )}
                 </button>
-              )}
-              {active(detail.status) && (
-                <button
-                  type="button"
-                  disabled={busy}
-                  className="adm-button danger"
-                  onClick={() => setConfirm({ appointment: detail, status: 'cancelado' })}
-                >
-                  <Ban size={16} /> Cancelar agendamento
-                </button>
-              )}
-            </div>
-
-            {/* Edição de dados principais */}
-            <form
-              className="adm-form"
-              onSubmit={(e) => {
-                e.preventDefault();
-                run(
-                  () => updateBooking(detail),
-                  'Agendamento atualizado.',
-                  () => setDetail(null)
-                );
-              }}
-            >
-              <div className="adm-form-section-title">
-                <h4>Dados do agendamento</h4>
-              </div>
-              <div className="adm-form-grid">
-                <Field label="Nome da cliente">
-                  <input
-                    required
-                    minLength={2}
-                    maxLength={120}
-                    value={detail.name}
-                    onChange={(e) => setDetail({ ...detail, name: e.target.value })}
-                  />
-                </Field>
-                <Field label="Telefone">
-                  <input
-                    value={detail.phone}
-                    onChange={(e) => setDetail({ ...detail, phone: e.target.value })}
-                  />
-                </Field>
-                <Field label="Data">
-                  <input
-                    type="date"
-                    required
-                    value={detail.date}
-                    onInput={(e) => setDetail({ ...detail, date: e.currentTarget.value })}
-                  />
-                </Field>
-                <Field label="Horário">
-                  <span>{detail.time || 'Selecione uma vaga abaixo'}</span>
-                </Field>
-              </div>
-              <Availability
-                date={detail.date}
-                serviceId={detail.serviceId}
-                excludeId={detail.id}
-                value={detail.time}
-                onChange={(time) => setDetail({ ...detail, time })}
-                onReady={setDetailReady}
-              />
-              <Field label="Situação">
-                <select
-                  value={detail.status}
-                  onChange={(e) => setDetail({ ...detail, status: e.target.value as Status })}
-                >
-                  {Object.entries(labels).map(([k, v]) => (
-                    <option key={k} value={k}>
-                      {v}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="Observações">
-                <textarea
-                  maxLength={1000}
-                  value={detail.notes}
-                  onChange={(e) => setDetail({ ...detail, notes: e.target.value })}
-                />
-              </Field>
-              <div className="adm-actions">
-                <button
-                  disabled={busy || (active(detail.status) && !detailReady)}
-                  className="adm-button primary"
-                >
-                  Salvar alterações
-                </button>
-              </div>
-            </form>
-
-            {/* Seção Financeira e Pagamentos */}
-            <section className="adm-payment-section" id="admin-payment">
-              <h3>Pagamento</h3>
-              <div className="adm-payment-summary">
-                <span>
-                  Recebido <strong>{money(paid(detail))}</strong>
-                </span>
-                <span>
-                  Saldo <strong>{money(Math.max(0, detail.amount - paid(detail)))}</strong>
-                </span>
-              </div>
-              {active(detail.status) && paid(detail) < detail.amount && (
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    run(
-                      () =>
-                        recordPayment(detail.id, {
-                          amount: Number(payAmount),
-                          date: payDate,
-                          method: payMethod,
-                        }),
-                      'Pagamento registrado.',
-                      () => setDetail(null)
-                    );
-                  }}
-                >
-                  <div className="adm-form-grid">
-                    <Field label="Valor recebido (R$)">
-                      <input
-                        required
-                        type="number"
-                        min="0.01"
-                        step="0.01"
-                        max={detail.amount - paid(detail)}
-                        value={payAmount}
-                        onChange={(e) => setPayAmount(e.target.value)}
-                      />
-                    </Field>
-                    <Field label="Data do recebimento">
+                {reschedule && active(detail.status) && (
+                  <div className="lm-pick">
+                    <Field label="Data do atendimento">
                       <input
                         type="date"
                         required
-                        max={todayISO()}
-                        value={payDate}
-                        onInput={(e) => setPayDate(e.currentTarget.value)}
+                        value={detail.date}
+                        onChange={(e) => {
+                          if (!e.target.value) return;
+                          setDetailReady(false);
+                          setDetail({
+                            ...detail,
+                            date: e.target.value,
+                            time: e.target.value === original.date ? original.time : '',
+                          });
+                        }}
                       />
                     </Field>
+                    <Availability
+                      date={detail.date}
+                      serviceId={detail.serviceId}
+                      excludeId={detail.id}
+                      value={detail.time}
+                      revision={availabilityRevision}
+                      onReady={setDetailReady}
+                      onChange={(time) => setDetail({ ...detail, time })}
+                    />
+                    {timeChanged && (
+                      <button
+                        className="adm-text-button"
+                        type="button"
+                        onClick={() => {
+                          setDetail({ ...detail, date: original.date, time: original.time });
+                          setReschedule(false);
+                        }}
+                      >
+                        Manter horário original
+                      </button>
+                    )}
                   </div>
-                  <Field label="Forma de pagamento">
-                    <select value={payMethod} onChange={(e) => setPayMethod(e.target.value)}>
-                      {['Pix', 'Dinheiro', 'Cartão de débito', 'Cartão de crédito'].map((m) => (
-                        <option key={m}>{m}</option>
-                      ))}
-                    </select>
+                )}
+                {timeChanged && active(detail.status) && !detailReady && !reschedule && (
+                  <p className="adm-form-error">Abra Remarcar para escolher uma vaga livre.</p>
+                )}
+                <Field label="Situação">
+                  <select
+                    value={detail.status}
+                    onChange={(e) =>
+                      setDetail({
+                        ...detail,
+                        ...(!active(e.target.value)
+                          ? { date: original.date, time: original.time }
+                          : {}),
+                        status: e.target.value as Status,
+                      })
+                    }
+                  >
+                    {Object.entries(labels).map(([k, v]) => (
+                      <option key={k} value={k}>
+                        {v}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <div className="adm-form-grid">
+                  <Field label="Nome da cliente">
+                    <input
+                      required
+                      minLength={2}
+                      maxLength={120}
+                      value={detail.name}
+                      onChange={(e) => setDetail({ ...detail, name: e.target.value })}
+                    />
                   </Field>
-                  <button disabled={busy} className="adm-button primary full">
-                    <Wallet size={16} /> Registrar recebimento
-                  </button>
-                </form>
-              )}
-              {detail.payments.map((p) => (
-                <p className="adm-payment-line" key={p.id}>
-                  {dateLabel(p.date)} • {p.method}
-                  <strong>{money(p.amount)}</strong>
-                </p>
-              ))}
-              <p className="adm-help">
-                Concluir o atendimento não registra dinheiro automaticamente. Registre o recebimento
-                para atualizar o financeiro.
-              </p>
-            </section>
-
-            {/* Histórico */}
-            <section className="adm-history">
-              <h3>Histórico</h3>
-              {detail.history
-                .slice()
-                .reverse()
-                .map((h, i) => (
-                  <div key={i}>
-                    <i />
+                  <Field label="Telefone">
+                    <input
+                      type="tel"
+                      value={detail.phone}
+                      onChange={(e) => setDetail({ ...detail, phone: e.target.value })}
+                    />
+                  </Field>
+                </div>
+                {detail.addons?.length > 0 && (
+                  <p>
+                    Adicionais ·{' '}
+                    {detail.addons
+                      .map((id) => data?.addons.find((a) => a.id === id)?.name || id)
+                      .join(', ')}
+                  </p>
+                )}
+                <Field label="Observações">
+                  <textarea
+                    rows={2}
+                    maxLength={1000}
+                    value={detail.notes}
+                    placeholder="Adicionar observação"
+                    onChange={(e) => setDetail({ ...detail, notes: e.target.value })}
+                  />
+                </Field>
+                <div className="lm-save">
+                  {!dirty && !reschedule && ['pendente', 'confirmado'].includes(detail.status) ? (
+                    <button
+                      className="adm-button primary full"
+                      disabled={busy || changedElsewhere}
+                      type="button"
+                      key="quick"
+                      onClick={() => {
+                        if (detail.status === 'pendente')
+                          run(
+                            () => updateBooking({ ...detail, status: 'confirmado' }),
+                            'Agendamento confirmado.',
+                            () => setDetail(null)
+                          );
+                        else setConfirm({ appointment: detail, status: 'concluido' });
+                      }}
+                    >
+                      <Check size={18} />
+                      {detail.status === 'pendente'
+                        ? 'Confirmar agendamento'
+                        : 'Concluir atendimento'}
+                    </button>
+                  ) : (
+                    <button
+                      key="save"
+                      className="adm-button primary full"
+                      disabled={
+                        !dirty ||
+                        busy ||
+                        changedElsewhere ||
+                        (active(detail.status) && timeChanged && !detailReady)
+                      }
+                    >
+                      {busy ? 'Salvando…' : 'Salvar alterações'}
+                    </button>
+                  )}
+                </div>
+              </form>
+            )}
+            {detailTab === 'pay' && (
+              <>
+                {dirty && (
+                  <p className="adm-form-error">Salve a edição antes de registrar um pagamento.</p>
+                )}
+                <section className="adm-payment-section" id="admin-payment">
+                  <h3>
+                    {dateLabel(original.date)} · {naturalSlotLabel(original.time)}
+                  </h3>
+                  <div className="adm-payment-summary">
                     <span>
-                      {h.message}
-                      <small>
-                        {new Date(h.at).toLocaleString('pt-BR', {
-                          timeZone: 'America/Fortaleza',
-                        })}
-                      </small>
+                      Recebido <strong>{money(paid(detail))}</strong>
+                    </span>
+                    <span>
+                      Saldo <strong>{money(Math.max(0, detail.amount - paid(detail)))}</strong>
                     </span>
                   </div>
-                ))}
-            </section>
+                  {active(detail.status) && paid(detail) < detail.amount && (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        if (dirty || changedElsewhere) return;
+                        run(
+                          () =>
+                            recordPayment(detail.id, {
+                              amount: Number(payAmount),
+                              date: payDate,
+                              method: payMethod,
+                            }),
+                          'Pagamento registrado.',
+                          () => setDetail(null)
+                        );
+                      }}
+                    >
+                      <div className="adm-form-grid">
+                        <Field label="Valor recebido (R$)">
+                          <input
+                            required
+                            inputMode="decimal"
+                            type="number"
+                            min="0.01"
+                            step="0.01"
+                            max={detail.amount - paid(detail)}
+                            value={payAmount}
+                            onChange={(e) => setPayAmount(e.target.value)}
+                          />
+                        </Field>
+                        <Field label="Data do recebimento">
+                          <input
+                            type="date"
+                            required
+                            max={todayISO()}
+                            value={payDate}
+                            onInput={(e) => setPayDate(e.currentTarget.value)}
+                          />
+                        </Field>
+                      </div>
+                      <Field label="Forma de pagamento">
+                        <select value={payMethod} onChange={(e) => setPayMethod(e.target.value)}>
+                          {['Pix', 'Dinheiro', 'Cartão de débito', 'Cartão de crédito'].map((m) => (
+                            <option key={m}>{m}</option>
+                          ))}
+                        </select>
+                      </Field>
+                      <button
+                        disabled={busy || dirty || changedElsewhere}
+                        className="adm-button primary full"
+                      >
+                        <Wallet size={16} /> Registrar recebimento
+                      </button>
+                    </form>
+                  )}
+                  {detail.payments.map((p) => (
+                    <p className="adm-payment-line" key={p.id}>
+                      {dateLabel(p.date)} • {p.method}
+                      <strong>{money(p.amount)}</strong>
+                    </p>
+                  ))}
+                  <p className="adm-help">
+                    Concluir o atendimento não registra dinheiro automaticamente. Registre o
+                    recebimento para atualizar o financeiro.
+                  </p>
+                </section>
+              </>
+            )}
+            {detailTab === 'history' && (
+              <section className="adm-history">
+                {!detail.history.length && <p>Sem alterações registradas.</p>}
+                {detail.history
+                  .slice()
+                  .reverse()
+                  .map((h, i) => (
+                    <div key={i}>
+                      <i />
+                      <span>
+                        {h.message}
+                        <small>
+                          {new Date(h.at).toLocaleString('pt-BR', {
+                            timeZone: 'America/Fortaleza',
+                          })}
+                        </small>
+                      </span>
+                    </div>
+                  ))}
+              </section>
+            )}
           </div>
         </Modal>
       )}
 
       {confirm && (
         <Modal
-          title={confirm.status === 'cancelado' ? 'Cancelar agendamento?' : 'Concluir atendimento?'}
-          close={() => setConfirm(null)}
+          title={
+            confirm.status === 'cancelado'
+              ? 'Cancelar agendamento?'
+              : confirm.status === 'faltou'
+                ? 'Registrar falta?'
+                : 'Concluir atendimento?'
+          }
+          close={() => {
+            if (!busy) setConfirm(null);
+          }}
         >
           <div className="adm-form">
             <p>
-              {confirm.appointment.name} • {confirm.appointment.serviceName}
+              {confirm.appointment.name} • {confirm.appointment.serviceName} •{' '}
+              {dateLabel(confirm.appointment.date)} • {naturalSlotLabel(confirm.appointment.time)}
             </p>
             <p className="adm-help">
-              {confirm.status === 'cancelado'
-                ? 'O horário será liberado. O histórico e os pagamentos já recebidos serão mantidos.'
+              {confirm.status !== 'concluido'
+                ? 'O horário ficará sujeito à disponibilidade da agenda. O histórico e os pagamentos já recebidos serão mantidos.'
                 : 'O atendimento será contado como concluído. Os pagamentos continuam sendo registrados separadamente.'}
             </p>
             <div className="adm-actions">
-              <button className="adm-button" onClick={() => setConfirm(null)}>
+              <button className="adm-button" disabled={busy} onClick={() => setConfirm(null)}>
                 Voltar
               </button>
               <button
-                disabled={busy}
+                disabled={busy || changedElsewhere}
                 className="adm-button primary"
                 onClick={() =>
                   run(
@@ -2112,6 +2117,10 @@ export function Admin() {
                     () => {
                       setConfirm(null);
                       setDetail(null);
+                      if (section === 'agenda' && timeChanged) {
+                        selectDay(confirm.appointment.date);
+                        resetFilters();
+                      }
                     }
                   )
                 }
@@ -2160,11 +2169,7 @@ export function Admin() {
                 <option value="clareamento">Clareamento</option>
               </select>
             </Field>
-            {error && (
-              <p className="adm-form-error" role="alert">
-                {error}
-              </p>
-            )}
+
             <p className="adm-help">
               As alterações valem para novas reservas. Agendamentos anteriores mantêm o preço e a
               duração registrados.
@@ -2189,10 +2194,11 @@ export function Admin() {
               <Field label="Preço (R$)">
                 <input
                   required
+                  inputMode="decimal"
                   type="number"
                   step="0.01"
                   min="0"
-                  value={editService.price}
+                  defaultValue={editService.price}
                   onChange={(e) =>
                     setEditService({ ...editService, price: Number(e.target.value) })
                   }
@@ -2202,10 +2208,12 @@ export function Admin() {
                 <input
                   required
                   disabled={editService.category === 'natural'}
+                  inputMode="decimal"
                   type="number"
                   min="15"
                   max="240"
-                  value={editService.duration}
+                  key={editService.category}
+                  defaultValue={editService.duration}
                   onChange={(e) =>
                     setEditService({ ...editService, duration: Number(e.target.value) })
                   }
@@ -2247,11 +2255,6 @@ export function Admin() {
               );
             }}
           >
-            {error && (
-              <p className="adm-form-error" role="alert">
-                {error}
-              </p>
-            )}
             <Field label="Nome">
               <input
                 required
@@ -2264,10 +2267,11 @@ export function Admin() {
             <Field label="Preço (R$)">
               <input
                 required
+                inputMode="decimal"
                 type="number"
                 min="0"
                 step="0.01"
-                value={editAddon.price}
+                defaultValue={editAddon.price}
                 onChange={(e) => setEditAddon({ ...editAddon, price: Number(e.target.value) })}
               />
             </Field>
@@ -2299,7 +2303,22 @@ function BookingHoursEditor({
     cabine: '',
     clareamento: '',
   });
-  useEffect(() => setDraft({ ...hours, natural: [...naturalTimes] }), [hours]);
+  // Polling returns a fresh object every 30 seconds. Never discard an unsaved schedule.
+  const [baseline, setBaseline] = useState(hours);
+  const changed =
+    JSON.stringify({ ...baseline, natural: [...naturalTimes] }) !== JSON.stringify(draft);
+  const stale = JSON.stringify(baseline) !== JSON.stringify(hours);
+  useEffect(() => {
+    if (
+      stale &&
+      (!changed ||
+        JSON.stringify({ ...hours, natural: [...naturalTimes] }) === JSON.stringify(draft))
+    ) {
+      setBaseline(hours);
+      setDraft({ ...hours, natural: [...naturalTimes] });
+    }
+  }, [hours, stale, changed, draft]);
+  const [group, setGroup] = useState('cabine');
   const groups: ['cabine' | 'clareamento' | 'cabineSaturday' | 'cabineSunday', string, string][] = [
     ['cabine', 'Cabine — dias de semana', 'Horários de segunda a sexta'],
     ['cabineSaturday', 'Cabine — sábado', 'Horários de sábado'],
@@ -2325,17 +2344,16 @@ function BookingHoursEditor({
     setPending({ ...pending, [key]: '' });
   }
   return (
-    <section className="adm-card">
+    <section className="adm-card lm-hours">
       <div className="adm-card-heading">
         <div>
-          <h2>Disponibilidade para as clientes</h2>
+          <h2>Funcionamento semanal</h2>
           <p>Bronze natural: 14 reservas fixas por dia, sem escolha de horário.</p>
         </div>
-        <Clock size={19} />
       </div>
       <div className="adm-form">
         <h3>Dias de funcionamento</h3>
-        <p>Marque os dias em que deseja abrir, incluindo segunda-feira.</p>
+
         <div className="adm-hour-chips">
           {[
             'Domingo',
@@ -2366,77 +2384,93 @@ function BookingHoursEditor({
         </div>
       </div>
       <div className="adm-settings-hours">
-        <section>
-          <h3>Bronze natural</h3>
-          <small>Uma reserva por vaga em cada dia</small>
-          <div className="adm-hour-chips">
-            {naturalTimes.map((t) => (
-              <span className="adm-hour-chip" key={t}>
-                {t}
-              </span>
+        <Field label="Editar horários de">
+          <select value={group} onChange={(e) => setGroup(e.target.value)}>
+            {groups.map(([k, label]) => (
+              <option key={k} value={k}>
+                {label}
+              </option>
             ))}
-          </div>
-        </section>
-        {groups.map(([key, label, range]) => (
-          <section key={key}>
-            <div>
-              <h3>{label}</h3>
-              <small>{range}</small>
-            </div>
-            <div className="adm-hour-chips">
-              {(draft[key] || defaultBookingHours[key] || []).map((t) => (
+          </select>
+        </Field>
+        {groups
+          .filter(([key]) => key === group)
+          .map(([key, label, range]) => (
+            <section key={key}>
+              <div>
+                <small>{range} · Toque em um horário para remover.</small>
+              </div>
+              <div className="adm-hour-chips">
+                {(draft[key] || defaultBookingHours[key] || []).map((t) => (
+                  <button
+                    type="button"
+                    className="adm-hour-chip"
+                    key={t}
+                    onClick={() =>
+                      setDraft({
+                        ...draft,
+                        [key]: (draft[key] || defaultBookingHours[key] || []).filter(
+                          (x) => x !== t
+                        ),
+                      })
+                    }
+                    aria-label={`Remover ${t} de ${label}`}
+                  >
+                    {t}
+                    <X size={13} />
+                  </button>
+                ))}
+              </div>
+              <div className="adm-hour-add">
+                <Field label={`Adicionar horário (${label})`}>
+                  <input
+                    type="time"
+                    step={300}
+                    min="08:00"
+                    max="20:30"
+                    value={pending[key]}
+                    onInput={(e) => setPending({ ...pending, [key]: e.currentTarget.value })}
+                  />
+                </Field>
                 <button
                   type="button"
-                  className="adm-hour-chip"
-                  key={t}
-                  onClick={() =>
-                    setDraft({
-                      ...draft,
-                      [key]: (draft[key] || defaultBookingHours[key] || []).filter((x) => x !== t),
-                    })
+                  className="adm-button"
+                  onClick={() => add(key)}
+                  disabled={
+                    !validTime(key, pending[key]) ||
+                    (draft[key] || defaultBookingHours[key] || []).includes(pending[key])
                   }
-                  aria-label={`Remover ${t} de ${label}`}
                 >
-                  {t}
-                  <X size={13} />
+                  Adicionar
                 </button>
-              ))}
-            </div>
-            <div className="adm-hour-add">
-              <Field label={`Adicionar horário (${label})`}>
-                <input
-                  type="time"
-                  step={300}
-                  min="08:00"
-                  max="20:30"
-                  value={pending[key]}
-                  onInput={(e) => setPending({ ...pending, [key]: e.currentTarget.value })}
-                />
-              </Field>
-              <button
-                type="button"
-                className="adm-button"
-                onClick={() => add(key)}
-                disabled={
-                  !validTime(key, pending[key]) ||
-                  (draft[key] || defaultBookingHours[key] || []).includes(pending[key])
-                }
-              >
-                Adicionar
-              </button>
-            </div>
-          </section>
-        ))}
+              </div>
+            </section>
+          ))}
       </div>
       <div className="adm-form">
-        <p className="adm-help">
-          Sábado: bronze natural das 08h às 11h e das 14h às 16h. Domingo: das 08h às 12h.
-        </p>
+        {changed && stale && (
+          <p className="adm-form-error">
+            Os horários foram alterados em outro dispositivo. Recarregue os horários antes de
+            editar.
+          </p>
+        )}
+        {changed && (
+          <button
+            type="button"
+            className="adm-button"
+            onClick={() => {
+              setBaseline(hours);
+              setDraft({ ...hours, natural: [...naturalTimes] });
+            }}
+          >
+            {stale ? 'Recarregar horários' : 'Desfazer alterações'}
+          </button>
+        )}
         <button
           type="button"
-          disabled={busy}
+          disabled={busy || !changed || stale}
           className="adm-button primary"
-          onClick={() => save({ ...draft, natural: [...naturalTimes] })}
+          onClick={() => save(draft)}
         >
           Salvar disponibilidade
         </button>
@@ -2446,31 +2480,28 @@ function BookingHoursEditor({
 }
 
 function NewBooking({
+  client,
   initialDate,
   initialService,
   initialTime,
-  error,
-  hours,
   services,
   addons,
   busy,
   close,
   save,
 }: {
+  client: Pick<BookingInput, 'name' | 'phone'>;
   initialDate: string;
   initialService?: string;
   initialTime?: string;
-  error: string;
-  hours: BookingHours;
   services: Service[];
   addons: Addon[];
   busy: boolean;
   close: () => void;
-  save: (input: any) => void;
+  save: (input: BookingInput) => void;
 }) {
-  const [input, setInput] = useState({
-    name: '',
-    phone: '',
+  const [input, setInput] = useState<BookingInput>({
+    ...client,
     serviceId: initialService || services.find((s) => s.active)?.id || '',
     date: initialDate,
     time: initialTime || '',
@@ -2483,24 +2514,28 @@ function NewBooking({
     (service?.price || 0) +
     addons.filter((a) => input.addons.includes(a.id)).reduce((v, a) => v + a.price, 0);
   return (
-    <Modal title="Novo agendamento" close={close}>
-      {error && (
-        <p className="adm-slot-error" role="alert">
-          {error}
-        </p>
-      )}
+    <Modal
+      title="Novo agendamento"
+      close={() => {
+        const edited =
+          input.name !== client.name ||
+          input.phone !== client.phone ||
+          input.notes ||
+          input.addons.length > 0;
+        if (!edited || window.confirm('Descartar este novo agendamento?')) close();
+      }}
+    >
       <form
         className="adm-form"
         onSubmit={(e) => {
           e.preventDefault();
-          save(input);
+          if (service && slotReady && !busy) save(input);
         }}
       >
         <div className="adm-form-grid">
           <Field label="Nome da cliente">
             <input
               required
-              autoFocus
               minLength={2}
               maxLength={120}
               placeholder="Nome completo"
@@ -2526,13 +2561,7 @@ function NewBooking({
               setInput({
                 ...input,
                 serviceId: s.id,
-                time:
-                  hoursForService(
-                    hours,
-                    s.category,
-                    new Date(input.date + 'T12:00:00').getDay(),
-                    s.id
-                  )[0] || '',
+                time: '',
               });
             }}
           >
@@ -2551,7 +2580,7 @@ function NewBooking({
               type="date"
               required
               value={input.date}
-              onInput={(e) => setInput({ ...input, date: e.currentTarget.value })}
+              onChange={(e) => setInput({ ...input, date: e.target.value, time: '' })}
             />
           </Field>
         </div>
@@ -2562,45 +2591,51 @@ function NewBooking({
           onChange={(time) => setInput({ ...input, time })}
           onReady={setSlotReady}
         />
-        <Field label="Observações">
-          <textarea
-            maxLength={1000}
-            value={input.notes}
-            onChange={(e) => setInput({ ...input, notes: e.target.value })}
-            placeholder="Preferências ou detalhes do atendimento"
-          />
-        </Field>
-        <fieldset className="adm-addon-checks">
-          <legend>Adicionais</legend>
-          {addons.map((a) => (
-            <label className="adm-check" key={a.id}>
-              <input
-                type="checkbox"
-                checked={input.addons.includes(a.id)}
-                onChange={(e) =>
-                  setInput({
-                    ...input,
-                    addons: e.target.checked
-                      ? [...input.addons, a.id]
-                      : input.addons.filter((x) => x !== a.id),
-                  })
-                }
-              />
-              {a.name} <span>{money(a.price)}</span>
-            </label>
-          ))}
-        </fieldset>
+        <details className="lm-optional">
+          <summary>
+            Observações e adicionais {input.addons.length > 0 && '(' + input.addons.length + ')'}
+            <ChevronDown size={17} />
+          </summary>
+          <Field label="Observações">
+            <textarea
+              maxLength={1000}
+              value={input.notes}
+              onChange={(e) => setInput({ ...input, notes: e.target.value })}
+              placeholder="Preferências ou detalhes do atendimento"
+            />
+          </Field>
+          <fieldset className="adm-addon-checks">
+            <legend>Adicionais</legend>
+            {addons.map((a) => (
+              <label className="adm-check" key={a.id}>
+                <input
+                  type="checkbox"
+                  checked={input.addons.includes(a.id)}
+                  onChange={(e) =>
+                    setInput({
+                      ...input,
+                      addons: e.target.checked
+                        ? [...input.addons, a.id]
+                        : input.addons.filter((x) => x !== a.id),
+                    })
+                  }
+                />
+                {a.name} <span>{money(a.price)}</span>
+              </label>
+            ))}
+          </fieldset>
+        </details>
         <div className="adm-new-total">
           <span>Valor do atendimento</span>
           <strong>{money(total)}</strong>
         </div>
-        <p className="adm-help">
-          A disponibilidade é validada ao salvar. Uma reserva nova entra como pendente.
-        </p>
-        <button disabled={busy || !service || !slotReady} className="adm-button primary full">
-          {busy ? 'Salvando…' : 'Criar agendamento'}
-          <Check size={17} />
-        </button>
+
+        <div className="lm-save">
+          <button disabled={busy || !service || !slotReady} className="adm-button primary full">
+            {busy ? 'Salvando…' : 'Criar agendamento'}
+            <Check size={17} />
+          </button>
+        </div>
       </form>
     </Modal>
   );

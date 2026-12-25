@@ -18,7 +18,7 @@ const statuses = {
 };
 const filters = [
   ["all", "Todos"],
-  ["free", "Com disponibilidade"],
+  ["free", "Com vagas"],
   ["low", "Quase cheios"],
   ["full", "Esgotados"],
 ] as const;
@@ -92,29 +92,28 @@ export function MonthAvailability({
   const errors = days.some((d) => d.status === "error");
   const visible = days.filter(
     (d) =>
-      filter === "all" ||
+      (filter === "all" && d.status !== "past") ||
       (filter === "free" && (d.status === "free" || d.status === "low")) ||
       d.status === filter,
   );
-  const firstWeekday = new Date(month + "-01T12:00:00").getDay();
+  const firstWeekday = new Date((visible[0]?.date || month + "-01") + "T12:00:00").getDay();
   return (
     <section className="adm-card adm-month" aria-labelledby="adm-month-title">
       <div className="adm-month-heading">
         <div>
           <h2 id="adm-month-title">
             <CalendarDays size={20} aria-hidden="true" />
-            Disponibilidade do mês
+            Vagas do mês
           </h2>
-          <p>Veja quais dias ainda aceitam o serviço escolhido.</p>
         </div>
         <button
           type="button"
+          aria-label="Atualizar disponibilidade"
           className="adm-button"
           disabled={loading}
           onClick={() => setRetry((r) => r + 1)}
         >
           <RefreshCw size={16} aria-hidden="true" />
-          Atualizar
         </button>
       </div>
       <label className="adm-field adm-month-service" htmlFor="adm-month-service">
@@ -140,7 +139,7 @@ export function MonthAvailability({
               {
                 days.filter((d) =>
                   id === "all"
-                    ? !["past", "closed", "blocked", "loading", "error"].includes(d.status)
+                    ? d.status !== "past"
                     : id === "free"
                       ? d.status === "free" || d.status === "low"
                       : d.status === id,
@@ -150,18 +149,14 @@ export function MonthAvailability({
           </button>
         ))}
       </div>
-      <p className="adm-month-note">
-        {service.category === "natural"
-          ? "Cada reserva livre atende 1 pessoa."
-          : "A contagem mostra horários de início possíveis, não a quantidade de clientes que cabem no dia."}{" "}
-        Quase cheio = até 2 opções livres.
-      </p>
       <div className="adm-month-feedback" role="status">
         {loading
-          ? "Consultando disponibilidade do mês…"
+          ? "Consultando vagas…"
           : errors
-            ? "Alguns dias não puderam ser consultados. Toque em Atualizar para tentar novamente."
-            : "Disponibilidade consultada. Toque em um dia para abrir a agenda."}
+            ? "Falha em alguns dias. Toque em atualizar para tentar de novo."
+            : service.category === "natural"
+              ? "Quase cheio = 1 ou 2 reservas livres."
+              : "Quase cheio = 1 ou 2 horários de início livres."}
       </div>
       <div className={"adm-month-grid " + (filter === "all" ? "calendar" : "filtered")}>
         {filter === "all" && (
@@ -183,7 +178,7 @@ export function MonthAvailability({
             disabled={d.status === "loading" || d.status === "past"}
             className={"adm-month-day " + d.status + (selected === d.date ? " selected" : "")}
             aria-pressed={selected === d.date}
-            aria-label={`${dateLabel(d.date)}: ${statuses[d.status]}${d.count !== undefined ? `, ${d.count} opções livres` : ""}. Ver agenda`}
+            aria-label={`${dateLabel(d.date)}: ${statuses[d.status]}${d.count !== undefined ? `, ${d.count} opções livres` : ""}. Ver vagas`}
             onClick={() => onDay(d.date)}
           >
             <time dateTime={d.date}>
@@ -195,7 +190,14 @@ export function MonthAvailability({
             <span>{statuses[d.status]}</span>
             {d.count !== undefined && (
               <strong>
-                {d.count} {service.category === "natural" ? "reservas" : "horários"} livres
+                {d.count}{" "}
+                {service.category === "natural"
+                  ? d.count === 1
+                    ? "reserva livre"
+                    : "reservas livres"
+                  : d.count === 1
+                    ? "horário livre"
+                    : "horários livres"}
               </strong>
             )}
           </button>
@@ -203,9 +205,7 @@ export function MonthAvailability({
       </div>
       {!visible.length && (
         <p className="adm-month-empty">
-          {loading
-            ? "Aguarde a consulta dos dias."
-            : "Nenhum dia neste filtro para o mês selecionado."}
+          {loading ? "Aguarde a consulta dos dias." : "Não há datas futuras neste filtro."}
         </p>
       )}
     </section>
