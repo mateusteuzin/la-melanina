@@ -1,4 +1,4 @@
-import { active, paid, type Appointment } from './domain.ts';
+import { active, paid, retainedPayments, type Appointment } from './domain.ts';
 
 export function moveDay(iso: string, delta: number) {
   const date = new Date(iso + 'T12:00:00Z');
@@ -55,7 +55,7 @@ export function dailyTotals(rows: Appointment[], day: string) {
     pending: booked.filter((a) => a.status === 'pendente').length,
     balance: booked.reduce((n, a) => n + Math.max(0, a.amount - paid(a)), 0),
     received: rows.reduce(
-      (n, a) => n + a.payments.reduce((v, p) => v + (p.date === day ? p.amount : 0), 0),
+      (n, a) => n + retainedPayments(a).reduce((v, p) => v + (p.date === day ? p.amount : 0), 0),
       0
     ),
   };

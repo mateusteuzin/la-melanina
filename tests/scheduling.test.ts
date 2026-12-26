@@ -135,3 +135,24 @@ test('bloqueio diário por categoria preserva a disponibilidade dos demais servi
     assert.equal(month[26].status,s.category==='natural'?'blocked':'loading');
   }
 });
+
+test('sinal devolvido sai do período original sem duplicar o desconto no mês da devolução', async () => {
+  const { dailyTotals } = await import('../src/admin/agenda.ts');
+  const { paid, retainedPayments } = await import('../src/admin/domain.ts');
+  const kept = { id: 'k', amount: 10, date: '2026-10-01', method: 'Pix' };
+  const canceled = { ...appointment, status: 'cancelado', payments: [...appointment.payments, kept] };
+  assert.equal(monthlySummary([canceled], '2026-09').received, 50);
+  assert.equal(paid(canceled), 60);
+  const reversed = {
+    ...canceled,
+    payments: [...canceled.payments, { id: 'r', refundOf: 'p', date: '2026-10-02', method: 'Pix', amount: -50 }],
+  };
+  assert.deepEqual(retainedPayments(reversed), [kept]);
+  assert.equal(paid(reversed), 10);
+  assert.equal(monthlySummary([reversed], '2026-09').received, 0);
+  assert.equal(monthlySummary([reversed], '2026-10').received, 10);
+  assert.equal(monthlySummary([reversed], '2026-10').expected, 0);
+  assert.equal(dailyTotals([reversed], '2026-09-30').received, 0);
+  assert.equal(dailyTotals([reversed], '2026-10-02').received, 0);
+  assert.equal(reversed.payments.length, 3);
+});

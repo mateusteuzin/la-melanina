@@ -14,6 +14,15 @@ export async function unavailable(date:string,serviceId:string):Promise<string[]
 export type BookingInput={name:string;phone:string;serviceId:string;date:string;time:string;notes:string;addons:string[]};
 export async function createBooking(input:BookingInput,admin=false){const r=await database().rpc('create_booking',{p_input:input,p_admin:admin});check(r.error);}
 export async function updateBooking(a:Appointment){const r=await database().rpc('update_booking',{p_id:a.id,p_patch:{date:a.date,time:a.time,status:a.status,name:a.name,phone:a.phone,notes:a.notes}});check(r.error);}
+export async function cancelBooking(a: Appointment, paymentIds: string[]) {
+  const r = await database().rpc('cancel_booking', {
+    p_id: a.id,
+    p_expected_history: a.history.length,
+    p_payment_ids: paymentIds,
+    p_patch: { name: a.name, phone: a.phone, notes: a.notes },
+  });
+  check(r.error);
+}
 export async function recordPayment(id:string,p:Omit<Payment,'id'>){const r=await database().rpc('record_payment',{p_id:id,p_amount:p.amount,p_date:p.date,p_method:p.method});check(r.error);}
 export async function saveService(s:Service){if(!Number.isFinite(s.price)||s.price<0||!s.name.trim()||s.duration<15||s.duration>240)throw new Error('Confira nome, preço e duração (15 a 240 minutos).');const r=await database().from('services').upsert({id:s.id,data:s});check(r.error);}
 export async function saveAddon(a:Addon){if(!a.name.trim()||!Number.isFinite(a.price)||a.price<0)throw new Error('Confira nome e preço.');const r=await database().from('addons').upsert({id:a.id,data:a});check(r.error);}
