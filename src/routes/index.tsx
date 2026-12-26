@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { WhatsappIcon } from "@/components/site/WhatsappIcon";
 import { Booking } from "@/components/site/Booking";
+import { PixPanel, useReservations } from "@/components/site/PixPanel";
 import { categories, getCatalog, whatsapp, deposit, preview } from "@/components/site/schedule";
 import type { Service, Category } from "@/admin/domain";
 import logo from "@/assets/studio/marca.webp";
@@ -49,7 +50,7 @@ const faq = [
     "Qual é o valor do sinal?",
     "O sinal é de " +
       deposit +
-      " via Pix. O estúdio confirma sua reserva pelo WhatsApp após conferir o comprovante.",
+      " via Pix. Você tem 3 horas a partir da reserva para pagar, voltar ao site e tocar em “Já paguei”. Depois, envie o comprovante pelo WhatsApp para conferência. Sem o aviso ou a confirmação do estúdio, a vaga é liberada automaticamente. O código Pix é fixo. Não pague depois que a reserva vencer.",
   ],
   [
     "Posso mudar o dia da sessão?",
@@ -146,6 +147,7 @@ function Gallery() {
   );
 }
 export function Index() {
+  const reservations = useReservations();
   const [menu, setMenu] = useState(false);
   const festive = new Date().getMonth() >= 10;
   const [category, setCategory] = useState<Category>("natural");
@@ -368,8 +370,28 @@ export function Index() {
           error={catalog.isError}
           retry={() => catalog.refetch()}
           close={() => open(null)}
+          checkout={(session, data) => {
+            open(null);
+            reservations.start(session, data);
+          }}
         />
       )}
+      <div className="pix-tray">
+        {reservations.sessions.map((session) => (
+          <PixPanel
+            key={session.token}
+            session={session}
+            visible={session.token === reservations.opened}
+            show={() => reservations.setOpened(session.token)}
+            hide={() => reservations.setOpened(null)}
+            dismiss={() => reservations.remove(session.token)}
+            rebook={() => {
+              reservations.remove(session.token);
+              book();
+            }}
+          />
+        ))}
+      </div>
     </div>
   );
 }

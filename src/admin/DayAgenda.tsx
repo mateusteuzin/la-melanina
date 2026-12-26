@@ -22,7 +22,7 @@ import {
   todayISO,
   type Appointment,
 } from './domain';
-import { appointmentGroups, dailyTotals, moveDay, weekOf } from './agenda';
+import { appointmentGroups, dailyTotals, moveDay, pixStatus, weekOf } from './agenda';
 
 export function Week({
   day,
@@ -174,9 +174,12 @@ export function AgendaFilters({
             <select
               aria-label="Situação"
               value={status}
-              onChange={(e) => setStatus(e.target.value)}
+              onChange={(e) => {
+                setStatus(e.target.value);
+                if (!active(e.target.value)) setBalanceOnly(false);
+              }}
             >
-              <option value="todos">Todas</option>
+              <option value="todos">Sem cancelados</option>
               {Object.entries(labels).map(([k, v]) => (
                 <option key={k} value={k}>
                   {v}
@@ -188,6 +191,7 @@ export function AgendaFilters({
             <input
               type="checkbox"
               checked={balanceOnly}
+              disabled={!active(status)}
               onChange={(e) => setBalanceOnly(e.target.checked)}
             />
             Saldo pendente
@@ -277,6 +281,7 @@ export function BookingList({
                   <span className="lm-person">
                     <strong>{a.name}</strong>
                     <small>{a.serviceName}</small>
+                    {pixStatus(a) && <small className="lm-pix-status">{pixStatus(a)}</small>}
                     {a.serviceId === 'duplo' &&
                       Number(a.time.slice(0, 2)) >= 12 &&
                       active(a.status) && (

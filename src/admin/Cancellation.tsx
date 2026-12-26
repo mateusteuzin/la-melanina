@@ -21,6 +21,7 @@ export function Cancellation({ booking, refundOnly, busy, stale, back, save }: P
         <strong>{booking.name}</strong>
         <p>{booking.serviceName} · {dateLabel(booking.date)} · {naturalSlotLabel(booking.time)}</p>
       </div>
+      {!refundOnly && <p>A vaga será liberada. A reserva sairá da agenda e das contagens de atendimentos. Para consultar depois, use Filtros → Cancelado.</p>}
       {receipts.length ? (
         <>
           <div className="lm-refunds">

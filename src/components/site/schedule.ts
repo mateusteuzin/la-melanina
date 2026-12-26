@@ -10,7 +10,7 @@ import {
   type Service,
   type Category,
 } from "@/admin/domain";
-import type { loadCatalog, BookingInput } from "@/admin/store";
+import type { loadCatalog } from "@/admin/store";
 import natural from "@/assets/studio/natural.webp";
 import cabine from "@/assets/studio/cabine.webp";
 import creme from "@/assets/studio/creme.webp";
@@ -31,9 +31,6 @@ export const getCatalog = async (): Promise<Catalog> =>
     : (await import("@/admin/store")).loadCatalog();
 export const occupied = async (date: string, id: string): Promise<string[]> =>
   preview ? [] : (await import("@/admin/store")).unavailable(date, id);
-export async function saveReservation(input: BookingInput) {
-  if (!preview) await (await import("@/admin/store")).createBooking(input);
-}
 export function plusDays(day: string, n: number) {
   const d = new Date(day + "T12:00:00Z");
   d.setUTCDate(d.getUTCDate() + n);

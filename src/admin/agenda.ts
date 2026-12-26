@@ -48,6 +48,32 @@ export function appointmentGroups(rows: Appointment[], byDay: boolean) {
   return Array.from(groups);
 }
 
+export function matchesSituation(a: Appointment, filter: string) {
+  return filter === 'todos' ? a.status !== 'cancelado' : a.status === filter;
+}
+
+export function pixStatus(a: Appointment) {
+  if (a.status === 'cancelado' && a.pixExpiredAt) return 'Prazo do Pix encerrado';
+  if (a.status !== 'pendente' || a.payments.length) return '';
+  if (a.pixReportedAt) return 'Pix informado · conferir';
+  if (!a.pixDeadline) return '';
+  const date = new Date(a.pixDeadline).toLocaleString('pt-BR', {
+    timeZone: 'America/Fortaleza', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
+  });
+  return 'Aguardando Pix até ' + date;
+}
+
+export function cancellationText(a: Appointment) {
+  const when = a.date.split('-').reverse().join('/') +
+    (a.category === 'natural' ? ' pela manhã' : ' às ' + a.time);
+  const why = a.pixExpiredAt
+    ? ' porque o prazo de 3 horas terminou sem registro do sinal'
+    : '';
+  return 'Olá, ' + a.name.split(' ')[0] + '! Aqui é da La Melanina. Sua reserva de ' +
+    a.serviceName + ' para ' + when + ' foi cancelada' + why +
+    '. Se já fez o Pix, envie o comprovante por aqui antes de pagar novamente. Podemos ajudar a escolher outra data.';
+}
+
 export function dailyTotals(rows: Appointment[], day: string) {
   const booked = rows.filter((a) => a.date === day && active(a.status));
   return {

@@ -70,7 +70,7 @@ import {
 import type { Data, BookingInput } from './store';
 import './admin.css';
 import './app.css';
-import { matches } from './agenda';
+import { cancellationText, matches, matchesSituation, pixStatus } from './agenda';
 import { Cancellation } from './Cancellation';
 import { AgendaFilters, BookingList, DaySummary, Week } from './DayAgenda';
 import { naturalSlotLabel } from './domain';
@@ -417,7 +417,7 @@ export function Admin() {
       (a) =>
         (!onlyDay || a.date === day) &&
         (!balanceOnly || (active(a.status) && paid(a) < a.amount)) &&
-        (status === 'todos' || a.status === status) &&
+        matchesSituation(a, status) &&
         matches(search, a.name, a.phone, a.serviceName)
     )
     .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
@@ -439,6 +439,7 @@ export function Admin() {
               }
             >
           >((acc, a) => {
+            if (a.status === 'cancelado') return acc;
             const key = a.phone || a.name.toLowerCase().trim();
             const c = (acc[key] ||= {
               name: a.name,
@@ -485,7 +486,7 @@ export function Admin() {
           : rows.flatMap((a) =>
               retainedPayments(a)
                 .filter((p) => p.date.startsWith(month))
-                .map((p) => [a.name, a.serviceName, p.date, p.method, p.amount.toFixed(2)])
+                .map((p) => [a.name, a.serviceName + (a.status === 'cancelado' ? ' (cancelado)' : ''), p.date, p.method, p.amount.toFixed(2)])
             )
         : filtered.map((a) => [
             a.name,
@@ -1356,7 +1357,7 @@ export function Admin() {
                                   </button>
                                   <p>{a.serviceName}</p>
                                   <small>
-                                    {dateLabel(p.date)} · {p.method}
+                                    {dateLabel(p.date)} · {p.method}{a.status === 'cancelado' && ' · Cancelado, valor retido'}
                                   </small>
                                 </div>
                                 <strong>{money(p.amount)}</strong>
@@ -1388,7 +1389,7 @@ export function Admin() {
                                           {a.name}
                                         </button>
                                       </td>
-                                      <td>{a.serviceName}</td>
+                                      <td>{a.serviceName}{a.status === 'cancelado' && ' · Cancelado, valor retido'}</td>
                                       <td>{dateLabel(p.date)}</td>
                                       <td>
                                         <span className="adm-badge confirmado">{p.method}</span>
@@ -1777,6 +1778,21 @@ export function Admin() {
                 Histórico
               </button>
             </div>
+            {pixStatus(original) && (
+              <p className="lm-pix-info">
+                {pixStatus(original)}
+                {original.pixReportedAt && original.status === 'pendente' && ' no banco e registrar o sinal em Pagamento.'}
+                {original.pixDeadline && '. Registrar um pagamento, confirmar ou remarcar interrompe o prazo.'}
+              </p>
+            )}
+            {original.status === 'cancelado' && original.phone && (
+              <div className="lm-cancel-link">
+                <a className="adm-button full" target="_blank" rel="noreferrer"
+                  href={whatsapp(original.phone) + '?text=' + encodeURIComponent(cancellationText(original))}>
+                  <MessageCircle size={17} /> Avisar cancelamento no WhatsApp
+                </a>
+              </div>
+            )}
             {changedElsewhere && (
               <p className="adm-form-error" role="alert">
                 A reserva mudou em outro dispositivo. Feche e abra novamente para conferir.
@@ -2116,7 +2132,7 @@ export function Admin() {
                 ? 'Devolução registrada.'
                 : ids.length
                   ? 'Agendamento cancelado e devolução registrada.'
-                  : 'Agendamento cancelado.',
+                  : 'Vaga liberada. Consulte em Filtros → Cancelado.',
               () => {
                 setConfirm(null);
                 setDetail(null);

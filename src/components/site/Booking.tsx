@@ -7,9 +7,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
-  CircleCheck,
   Clock3,
-  Copy,
   Plus,
   X,
 } from "lucide-react";
@@ -27,7 +25,6 @@ import {
   getCatalog,
   whatsapp,
   occupied,
-  saveReservation,
   slots,
   startDay,
   plusDays,
@@ -36,8 +33,7 @@ import {
 import "./booking.css";
 import { ServicePicker } from "./ServicePicker";
 
-const pix = preview ? "" : import.meta.env.VITE_BOOKING_PIX_CODE?.trim() || "";
-const qr = preview ? "" : import.meta.env.VITE_BOOKING_PIX_QR_URL?.trim() || "";
+import { pixCode, readPix, reserve, type PixStatus, type Session } from "./pix";
 const names = ["Serviço", "Data e horário", "Seus dados"];
 const arrival = "Chegada das 8h às 10h";
 type Props = {
@@ -48,6 +44,7 @@ type Props = {
   error: boolean;
   retry: () => void;
   close: () => void;
+  checkout: (session: Session, data: PixStatus) => void;
 };
 function formatPhone(raw: string) {
   const value = raw
@@ -57,61 +54,6 @@ function formatPhone(raw: string) {
   if (value.length <= 2) return value;
   return "(" + value.slice(0, 2) + ") " + value.slice(2).replace(/^(\d{4,5})(\d{4})$/, "$1-$2");
 }
-function Payment({ paid, change }: { paid: boolean; change: (v: boolean) => void }) {
-  const [status, set] = useState("");
-  return (
-    <div className="bk-pay">
-      <b>Sinal de {deposit} via Pix</b>
-      {preview ? (
-        <p>Esta é uma simulação. Nenhum pagamento será feito.</p>
-      ) : pix ? (
-        <>
-          <p>
-            Confira o valor e o nome de Mayara Santos da Silva antes de pagar. Envie o comprovante
-            pelo WhatsApp ao finalizar.
-          </p>
-          {qr && <img src={qr} alt="QR Code Pix" width="160" />}
-          <div className="lm-between">
-            <input
-              aria-label="Código Pix"
-              readOnly
-              value={pix}
-              onFocus={(e) => e.target.select()}
-            />
-            <button
-              type="button"
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(pix);
-                  set("Código copiado.");
-                } catch {
-                  set("Selecione o código e copie manualmente.");
-                }
-              }}
-            >
-              <Copy size={16} />
-              Copiar
-            </button>
-          </div>
-          <span role="status">{status}</span>
-          <label>
-            <input
-              type="checkbox"
-              checked={paid}
-              onChange={(e) => change(e.target.checked)}
-              required
-            />{" "}
-            Já paguei o sinal via Pix
-          </label>
-        </>
-      ) : (
-        <a href={whatsapp} target="_blank" rel="noreferrer">
-          Pix indisponível. Fale com o estúdio.
-        </a>
-      )}
-    </div>
-  );
-}
 export function Booking({
   initial,
   category,
@@ -120,6 +62,7 @@ export function Booking({
   error,
   retry,
   close,
+  checkout,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -134,12 +77,10 @@ export function Booking({
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [notes, setNotes] = useState("");
-  const [paid, setPaid] = useState(false);
+  const attempt = useRef<Session | null>(null);
   const [warning, warn] = useState("");
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
-  const [link, setLink] = useState("");
-  const [receipt, setReceipt] = useState("");
   const service = catalog?.services.find((s) => s.active && s.id === serviceId);
   const natural = service?.category === "natural";
   const addons = catalog?.addons.filter((a) => extras.includes(a.id)) ?? [];
@@ -188,7 +129,6 @@ export function Booking({
       setDate(null);
       start(day);
       setTime("");
-      setPaid(false);
     }
     warn("");
     go(1);
@@ -207,14 +147,7 @@ export function Booking({
   }
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (
-      !service ||
-      !catalog ||
-      submitting.current ||
-      busy ||
-      step !== 2 ||
-      (!preview && (!paid || !pix))
-    )
+    if (!service || !catalog || submitting.current || busy || step !== 2 || (!preview && !pixCode))
       return;
     if (name.trim().length < 2 || !/^\d{10,11}$/.test(phone.replace(/\D/g, "")))
       return warn("Informe seu nome e um telefone com DDD.");
@@ -222,6 +155,12 @@ export function Booking({
     setBusy(true);
     warn("");
     try {
+      // Recover a committed request whose response was lost before looking for
+      // another natural slot. The same customer must not occupy two places.
+      if (attempt.current && !preview) {
+        const existing = await readPix(attempt.current.token);
+        if (existing) return checkout(attempt.current, existing);
+      }
       const [taken, latest] = await Promise.all([occupied(date, serviceId), getCatalog()]);
       const current = latest.services.find((s) => s.id === serviceId && s.active);
       if (
@@ -264,7 +203,7 @@ export function Booking({
       ]
         .filter(Boolean)
         .join("\n");
-      await saveReservation({
+      const input = {
         serviceId,
         name: name.trim(),
         phone: phone.trim(),
@@ -272,15 +211,16 @@ export function Booking({
         time: confirmedTime,
         notes: notes.trim(),
         addons: addons.map((a) => a.id),
-      });
-      setTime(confirmedTime);
-      setReceipt(service.name + " · " + detail);
-      go(3);
-      if (!preview) {
-        const href = whatsapp + "?text=" + encodeURIComponent(message);
-        setLink(href);
-        window.open(href, "_blank", "noopener,noreferrer");
-      }
+      };
+      const token = attempt.current?.token ?? (preview ? String(Date.now()) : crypto.randomUUID());
+      attempt.current = { token, started: Date.now(), message };
+      const data = await reserve(
+        token,
+        input,
+        service.name,
+        service.price + addons.reduce((sum, a) => sum + a.price, 0),
+      );
+      checkout(attempt.current, data);
     } catch (e) {
       void availability.refetch();
       warn(
@@ -323,13 +263,7 @@ export function Booking({
                 <ArrowLeft />
               </button>
             )}
-            <h2 id="bk-title">
-              {step === 3
-                ? preview
-                  ? "Simulação concluída"
-                  : "Solicitação enviada"
-                : "Agendar horário"}
-            </h2>
+            <h2 id="bk-title">Agendar horário</h2>
             <button
               type="button"
               aria-label="Fechar"
@@ -587,27 +521,27 @@ export function Booking({
                     (natural ? "30" : "10") +
                     " minutos. Após esse prazo, a sessão pode ser cancelada ou remarcada conforme a disponibilidade."}
               </div>
-              <Payment paid={paid} change={setPaid} />
+              <div className="bk-pay">
+                {preview || pixCode ? (
+                  <>
+                    <b>3 horas para pagar o sinal de {deposit}</b>
+                    <p>
+                      Ao reservar, a vaga fica guardada. Faça o Pix, volte aqui e toque em “Já
+                      paguei” dentro do prazo. Sem esse aviso ou confirmação do estúdio, a reserva
+                      será cancelada automaticamente.
+                    </p>
+                    <p>
+                      Se a sessão for antes do fim do prazo, pague e envie o comprovante antes de
+                      chegar.
+                    </p>
+                  </>
+                ) : (
+                  <a href={whatsapp} target="_blank" rel="noreferrer">
+                    Pix indisponível. Fale com o estúdio.
+                  </a>
+                )}
+              </div>
             </>
-          )}
-          {step === 3 && (
-            <div className="bk-success">
-              <CircleCheck size={56} />
-              <h3>{receipt}</h3>
-              <p>
-                {preview
-                  ? "Nenhuma reserva foi criada. Não é preciso pagar nem enviar mensagem."
-                  : "Envie o comprovante pelo WhatsApp para o estúdio confirmar seu horário."}
-              </p>
-              {link && (
-                <a className="lm-pill" href={link} target="_blank" rel="noreferrer">
-                  Enviar comprovante
-                </a>
-              )}
-              <button type="button" onClick={close}>
-                Voltar ao site
-              </button>
-            </div>
           )}
         </div>
         {step < 3 && (
@@ -615,11 +549,9 @@ export function Booking({
             {warning && (
               <p role="alert">
                 {warning}{" "}
-                {paid && !preview && (
-                  <a className="underline" href={whatsapp} target="_blank" rel="noreferrer">
-                    Já pagou? Fale com o estúdio antes de pagar novamente.
-                  </a>
-                )}
+                <a className="underline" href={whatsapp} target="_blank" rel="noreferrer">
+                  Falar com o estúdio
+                </a>
               </p>
             )}
             {step > 0 && (
@@ -649,10 +581,10 @@ export function Booking({
                   <button
                     key="submit"
                     type="submit"
-                    disabled={busy || (!preview && (!pix || !paid))}
+                    disabled={busy || (!preview && !pixCode)}
                     className="lm-pill"
                   >
-                    {busy ? "Aguarde…" : preview ? "Simular reserva" : "Finalizar no WhatsApp"}
+                    {busy ? "Aguarde…" : preview ? "Simular reserva" : "Reservar e ver Pix"}
                   </button>
                 )}
               </div>

@@ -1,0 +1,115 @@
+.pix-tray {
+  position: fixed;
+  z-index: 8;
+  right: 14px;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  display: grid;
+  gap: 8px;
+}
+.pix-resume,
+.pix-notify,
+.pix-timer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pix-resume {
+  min-height: 46px;
+  justify-content: center;
+  padding: 10px 18px;
+  background: var(--ink);
+  color: var(--milk);
+  border: 1px solid #e2cbb9;
+  border-radius: 30px;
+  box-shadow: 0 3px 12px #32150d25;
+  font-weight: 600;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.pix-panel .bk-body {
+  padding-top: 8px;
+}
+.pix-summary,
+.pix-note,
+.pix-panel [role="status"],
+.pix-panel [role="alert"] {
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.pix-note {
+  margin: 14px 0 6px;
+}
+.pix-timer {
+  padding: 14px 16px;
+  border-radius: 14px;
+  margin: 16px 0 10px;
+  background: #edf4e9;
+  color: #264831;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.pix-timer span {
+  display: block;
+  font-size: 13px;
+}
+.pix-timer strong {
+  font-size: clamp(22px, 6vw, 29px);
+}
+.pix-panel .bk-pay input {
+  min-width: 0;
+  margin: 0;
+}
+.pix-panel .bk-pay button {
+  font-size: 15px;
+  min-height: 48px;
+  font-weight: 600;
+}
+.pix-panel .bk-pay .lm-between {
+  margin-top: 12px;
+}
+.pix-panel .lm-pill {
+  font-size: 15px;
+  white-space: normal;
+  line-height: 1.25;
+  text-align: center;
+}
+.pix-panel footer .lm-pill {
+  width: 100%;
+}
+.pix-panel footer small {
+  margin-top: 8px;
+}
+.pix-notify,
+.pix-panel [role="alert"] a {
+  min-height: 44px;
+  font-size: 14px;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-weight: 600;
+  text-align: left;
+}
+.pix-result {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  padding: 18px 0 0;
+  gap: 16px;
+}
+.pix-panel .pix-result p {
+  max-width: 40ch;
+  font-size: 16px;
+  color: var(--ink);
+}
+@media (max-width: 370px) {
+  .pix-timer {
+    padding: 12px 10px;
+    font-size: 13px;
+  }
+  .pix-timer span {
+    font-size: 12px;
+  }
+}

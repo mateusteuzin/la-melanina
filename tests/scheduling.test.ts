@@ -156,3 +156,17 @@ test('sinal devolvido sai do período original sem duplicar o desconto no mês d
   assert.equal(dailyTotals([reversed], '2026-10-02').received, 0);
   assert.equal(reversed.payments.length, 3);
 });
+
+test('cancelados aparecem apenas no filtro de cancelados e o aviso de Pix não entra no caixa', async () => {
+  const { matchesSituation, dailyTotals, pixStatus, cancellationText } = await import('../src/admin/agenda.ts');
+  const pending = { ...appointment, status: 'pendente', payments: [], pixReportedAt: '2026-09-30T19:42Z' };
+  const cancelled = { ...pending, status: 'cancelado', pixExpiredAt: '2026-09-30T23:00Z' };
+  assert.equal(matchesSituation(cancelled, 'todos'), false);
+  assert.equal(matchesSituation(cancelled, 'cancelado'), true);
+  assert.equal(matchesSituation(pending, 'todos'), true);
+  assert.equal(dailyTotals([pending,cancelled], pending.date).booked,1);
+  assert.equal(dailyTotals([pending,cancelled], pending.date).received,0);
+  assert.match(pixStatus(pending),/conferir/);
+  assert.match(cancellationText(cancelled),/3 horas/);
+  assert.doesNotMatch(cancellationText({...cancelled,pixExpiredAt:undefined}),/3 horas/);
+});

@@ -341,3 +341,118 @@ test('cancelamento e devolução são atômicos, restritos ao admin e sem duplic
     await db.exec('rollback');
   }
 });
+
+test('Pix do site expira em três horas, sem tocar em pedidos antigos, remarcados ou pagos', async () => {
+  await role('postgres');
+  await db.exec('begin');
+  try {
+    const snapshot = async () => JSON.stringify((await query('select * from public.appointments order by id')).rows);
+    const old = await snapshot();
+    await db.exec(migration('migrations/20261213171624_natural_fourteen_reservations.sql'));
+    await db.exec(migration('migrations/20261226013000_pix_reservations.sql'));
+    assert.equal(await snapshot(), old);
+    const day = (await query("select to_char(d,'YYYY-MM-DD') d from generate_series(current_date+210,current_date+216,interval '1 day') d where extract(dow from d)=3 limit 1")).rows[0].d;
+    const today = (await query("select to_char(now() at time zone 'America/Fortaleza','YYYY-MM-DD') d")).rows[0].d;
+    const spec = i => JSON.stringify({...input('Vaga ' + i,'bronze-turbo'),date:day,phone:String(88945000000+i),pixReportedAt:today,payments:[{amount:15}]});
+    const tokens = Array.from({length:12}, () => crypto.randomUUID());
+    const start = async i => (await query('select public.start_pix_booking($1,$2) result',[spec(i),tokens[i]])).rows[0].result;
+    const report = async (i,flag=true) => (await query('select public.pix_booking($1,$2) result',[tokens[i],flag])).rows[0].result;
+    const records = async () => (await query('select data from public.appointments where data->>\'date\'=$1',[day])).rows.map(r => r.data);
+    const expire = async () => (await query('select melanina_private.expire_pix_holds() n')).rows[0].n;
+    const fail = async fn => {
+      await db.exec('savepoint invalid_attempt');
+      await assert.rejects(fn(), /permission denied/);
+      await db.exec('rollback to savepoint invalid_attempt');
+    };
+    await role('anon');
+    await fail(() => query('select * from melanina_private.pix_sessions'));
+    await fail(expire);
+    assert.equal(await report(0), null);
+    for (let i=1; i<=8; i++) {
+      const hold = await start(i);
+      assert.equal(hold.state,'waiting');
+      assert.ok(Math.abs(Date.parse(hold.deadline)-Date.parse(hold.now)-10800000)<2000);
+      assert.deepEqual(Object.keys(hold).sort(),['date','deadline','now','service','state','time','total']);
+      assert.equal((await start(i)).deadline, hold.deadline);
+    }
+    const unavailable = async () => (await query('select public.unavailable_times($1,$2) times',[day,'power'])).rows[0].times;
+    assert.equal((await unavailable()).length,8);
+    assert.equal((await report(2)).state,'review');
+    assert.equal((await report(2)).state,'review');
+    await role('authenticated',admin);
+    const first = await records();
+    const uid = i => first.find(a => a.time==='Vaga '+i).id;
+    assert.deepEqual(first.find(a=>a.id===uid(2)).payments,[]);
+    assert.equal(first.find(a=>a.id===uid(2)).history.length,2);
+    await query('select public.create_booking($1,true)',[spec(9)]);
+    const edit = (i,patch) => query('select public.update_booking($1,$2)',[uid(i),JSON.stringify(patch)]);
+    await edit(3,{status:'confirmado'});
+    await edit(4,{time:'Vaga 14'});
+    await query("select public.record_payment($1,15,$2,'Pix')",[uid(5),today]);
+    await edit(6,{status:'cancelado'});
+    await edit(7,{notes:'Edição que não muda o prazo'});
+    await role('postgres');
+    assert.equal(await expire(),0);
+    await query("update public.appointments set data=jsonb_set(data,'{pixDeadline}',to_jsonb(now()-interval '1 minute')) where data ? 'pixDeadline'");
+    await role('anon');
+    assert.equal((await report(1)).state,'expired');
+    assert.equal((await report(3)).state,'confirmed');
+    assert.equal((await report(4)).state,'changed');
+    assert.equal((await report(5)).state,'received');
+    assert.equal((await report(6)).state,'cancelled');
+    await role('postgres');
+    assert.equal(await expire(),2);
+    assert.equal(await expire(),0);
+    assert.equal((await records()).filter(a=>a.pixExpiredAt).length,3);
+    assert.equal((await records()).filter(a=>a.pixDeadline).length,0);
+    await role('anon');
+    assert.deepEqual(await unavailable(),['Vaga 2','Vaga 3','Vaga 5','Vaga 9','Vaga 14']);
+    assert.equal((await report(7,false)).state,'expired');
+    assert.equal((await report(2)).state,'review');
+    await query('select public.create_booking($1,false)',[spec(1)]);
+    assert.ok((await unavailable()).includes('Vaga 1'));
+
+    // Run the queue locally with fake Vault, cron and network. No notification
+    // or HTTP call is issued, even for the simulated expired reservation.
+    await role('postgres');
+    await db.exec(`
+      create role service_role;
+      create schema vault;
+      create table vault.secrets(name text primary key, decrypted_secret text);
+      create view vault.decrypted_secrets as select * from vault.secrets;
+      create function vault.create_secret(text,text) returns void language sql as
+        $$insert into vault.secrets values($2,$1)$$;
+      create schema net;
+      create function net.http_post(url text,headers jsonb,body jsonb,timeout_milliseconds int)
+        returns int language sql as $$select 1$$;
+      create schema cron;
+      create function cron.schedule(text,text,text) returns int language sql as $$select 1$$;
+    `);
+    await db.exec(migration('migrations/20261226013100_pix_expiration_cron.sql').replace(/^create extension.*$/gm,''));
+    await db.exec(migration('migrations/20261226013200_pix_expiry_notifications.sql').replace(/^create extension.*$/gm,''));
+    const secret = (await query("select decrypted_secret from vault.secrets where name='pix_push_worker'")).rows[0].decrypted_secret;
+    const claim = async auth => (await query("select public.claim_pix_push($1,$2) batch", [auth,JSON.stringify({publicKey:'demo',privateKey:'local-only'})])).rows[0].batch;
+    await role('anon');
+    await fail(() => claim(secret));
+    await start(10);
+    await start(11);
+    const subscribe = i => query("select public.subscribe_pix_expiry($1,$2)",[tokens[i],JSON.stringify({endpoint:'https://fcm.googleapis.com/fcm/send/fake'})]);
+    await subscribe(10);
+    await subscribe(11);
+    await report(11);
+    await role('postgres');
+    await query("update public.appointments set data=jsonb_set(data,'{pixDeadline}',to_jsonb(now()-interval '1 minute')) where data ? 'pixDeadline'");
+    assert.equal(await expire(),1);
+    await role('service_role');
+    assert.equal(await claim('invalid'),null);
+    const batch = await claim(secret);
+    assert.equal(batch.jobs.length,1);
+    assert.equal(batch.jobs[0].endpoint,'https://fcm.googleapis.com/fcm/send/fake');
+    assert.deepEqual((await claim(secret)).jobs,[]);
+    await query('select public.finish_pix_push($1)',[[batch.jobs[0].booking_id]]);
+    await role('anon');
+    assert.equal((await query('select public.pix_push_key() k')).rows[0].k,'demo');
+  } finally {
+    await db.exec('rollback');
+  }
+});

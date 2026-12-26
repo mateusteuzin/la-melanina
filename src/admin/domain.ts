@@ -3,7 +3,7 @@ export type Category = 'natural'|'cabine'|'clareamento';
 export interface Service { id:string; name:string; price:number; duration:number; category:Category; active:boolean; desc:string }
 export interface Addon { id:string; name:string; price:number }
 export interface Payment { id:string; amount:number; date:string; method:string; refundOf?:string }
-export interface Appointment { id:string; name:string; phone:string; serviceId:string; serviceName:string; date:string; time:string; duration:number; category:Category; amount:number; status:Status; notes:string; addons:string[]; payments:Payment[]; history:{at:string;message:string}[]; createdAt:string }
+export interface Appointment { id:string; name:string; phone:string; serviceId:string; serviceName:string; date:string; time:string; duration:number; category:Category; amount:number; status:Status; notes:string; addons:string[]; payments:Payment[]; history:{at:string;message:string}[]; createdAt:string; pixDeadline?:string; pixReportedAt?:string; pixExpiredAt?:string }
 export interface Block { id:string; date:string; time:string; reason:string }
 export type BookingHours = { natural:string[]; cabine:string[]; clareamento:string[]; cabineSaturday?:string[]; cabineSunday?:string[]; openDays?:number[] };
 export const labels:Record<Status,string> = {pendente:'Pendente',confirmado:'Confirmado',concluido:'Concluído',cancelado:'Cancelado',faltou:'Não compareceu'};

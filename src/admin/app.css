@@ -1353,6 +1353,20 @@
 .lm-cancel-link {
   margin: 0 18px 14px;
 }
+.lm-list .lm-pix-status, .lm-pix-info {
+  color: #773c17;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.lm-pix-info {
+  margin: 12px 20px;
+  padding: 12px 14px;
+  background: #fff3df;
+  font-size: 14px;
+  border-radius: 10px;
+}
 .adm-shell .lm-cancel-link button {
   color: #962e44;
   border: 1px solid #e5b5be;
