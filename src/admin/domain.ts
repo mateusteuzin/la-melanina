@@ -2,7 +2,7 @@ export type Status = 'pendente'|'confirmado'|'concluido'|'cancelado'|'faltou';
 export type Category = 'natural'|'cabine'|'clareamento';
 export interface Service { id:string; name:string; price:number; duration:number; category:Category; active:boolean; desc:string }
 export interface Addon { id:string; name:string; price:number }
-export interface Payment { id:string; amount:number; date:string; method:string }
+export interface Payment { id:string; amount:number; date:string; method:string; refundOf?:string }
 export interface Appointment { id:string; name:string; phone:string; serviceId:string; serviceName:string; date:string; time:string; duration:number; category:Category; amount:number; status:Status; notes:string; addons:string[]; payments:Payment[]; history:{at:string;message:string}[]; createdAt:string }
 export interface Block { id:string; date:string; time:string; reason:string }
 export type BookingHours = { natural:string[]; cabine:string[]; clareamento:string[]; cabineSaturday?:string[]; cabineSunday?:string[]; openDays?:number[] };
@@ -31,7 +31,12 @@ export const money = (n:number) => n.toLocaleString('pt-BR',{style:'currency',cu
 export function todayISO() { return new Intl.DateTimeFormat('en-CA',{timeZone:'America/Fortaleza',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()); }
 export const dateLabel = (s:string) => s.split('-').reverse().join('/');
 export const active = (s:string) => !['cancelado','faltou'].includes(s);
-export const paid = (a:Appointment) => a.payments.reduce((v,p)=>v+p.amount,0);
+// Remove a returned receipt from its original reporting period. Keep both entries in the ledger.
+export function retainedPayments(a: Appointment): Payment[] {
+ const returned = new Set(a.payments.flatMap(p => p.refundOf ? [p.refundOf] : []));
+ return a.payments.filter(p => !p.refundOf && !returned.has(p.id));
+}
+export const paid = (a:Appointment) => retainedPayments(a).reduce((v,p)=>v+p.amount,0);
 const minutes = (s:string) => Number(s.slice(0,2))*60+Number(s.slice(3,5));
 const periodRange = (time:string) => time===periods[0] ? [480,720] : time===periods[1] ? [900,1200] : null;
 export function conflicts(rows:Appointment[],blocks:Block[],candidate:Appointment) {
@@ -69,5 +74,5 @@ export function validateBooking(a:Appointment,services:Service[],allowPast=true,
 }
 export function monthlySummary(rows:Appointment[],month:string) {
  const inMonth=rows.filter(a=>a.date.startsWith(month));
- return { received:rows.reduce((v,a)=>v+a.payments.filter(p=>p.date.startsWith(month)).reduce((s,p)=>s+p.amount,0),0), expected:inMonth.filter(a=>active(a.status)).reduce((v,a)=>v+Math.max(0,a.amount-paid(a)),0), completed:inMonth.filter(a=>a.status==='concluido').length, revenue:inMonth.filter(a=>a.status==='concluido').reduce((v,a)=>v+a.amount,0), bookings:inMonth.filter(a=>active(a.status)).length };
+ return { received:rows.reduce((v,a)=>v+retainedPayments(a).filter(p=>p.date.startsWith(month)).reduce((s,p)=>s+p.amount,0),0), expected:inMonth.filter(a=>active(a.status)).reduce((v,a)=>v+Math.max(0,a.amount-paid(a)),0), completed:inMonth.filter(a=>a.status==='concluido').length, revenue:inMonth.filter(a=>a.status==='concluido').reduce((v,a)=>v+a.amount,0), bookings:inMonth.filter(a=>active(a.status)).length };
 }

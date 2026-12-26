@@ -42,6 +42,7 @@ import {
   todayISO,
   dateLabel,
   monthlySummary,
+  retainedPayments,
   paid,
   active,
   naturalTimes,
@@ -58,6 +59,7 @@ import {
   logout,
   createBooking,
   updateBooking,
+  cancelBooking,
   recordPayment,
   saveService,
   saveAddon,
@@ -69,6 +71,7 @@ import type { Data, BookingInput } from './store';
 import './admin.css';
 import './app.css';
 import { matches } from './agenda';
+import { Cancellation } from './Cancellation';
 import { AgendaFilters, BookingList, DaySummary, Week } from './DayAgenda';
 import { naturalSlotLabel } from './domain';
 import { Availability } from './Availability';
@@ -480,7 +483,7 @@ export function Admin() {
                 (a.amount - paid(a)).toFixed(2),
               ])
           : rows.flatMap((a) =>
-              a.payments
+              retainedPayments(a)
                 .filter((p) => p.date.startsWith(month))
                 .map((p) => [a.name, a.serviceName, p.date, p.method, p.amount.toFixed(2)])
             )
@@ -1340,7 +1343,7 @@ export function Admin() {
                         <div className="adm-finance-list adm-finance-mobile">
                           {rows
                             .flatMap((a) =>
-                              a.payments
+                              retainedPayments(a)
                                 .filter((p) => p.date.startsWith(month))
                                 .map((p) => ({ a, p }))
                             )
@@ -1373,7 +1376,7 @@ export function Admin() {
                             </thead>
                             <tbody>
                               {rows.flatMap((a) =>
-                                a.payments
+                                retainedPayments(a)
                                   .filter((p) => p.date.startsWith(month))
                                   .map((p) => (
                                     <tr key={p.id}>
@@ -1779,6 +1782,24 @@ export function Admin() {
                 A reserva mudou em outro dispositivo. Feche e abra novamente para conferir.
               </p>
             )}
+            {!dirty && detailTab !== 'history' && (
+              original.status !== 'cancelado' || retainedPayments(original).length > 0
+            ) && (
+              <div className="lm-cancel-link">
+                <button
+                  className="adm-button full"
+                  type="button"
+                  disabled={busy || changedElsewhere}
+                  onClick={() => setConfirm({ appointment: original, status: 'cancelado' })}
+                >
+                  {original.status === 'cancelado' ? (
+                    <><Wallet size={17} /> Registrar devolução</>
+                  ) : (
+                    <><Ban size={17} /> Cancelar agendamento</>
+                  )}
+                </button>
+              </div>
+            )}
             {detailTab === 'edit' && (
               <form
                 className="lm-edit"
@@ -1980,7 +2001,7 @@ export function Admin() {
                       Recebido <strong>{money(paid(detail))}</strong>
                     </span>
                     <span>
-                      Saldo <strong>{money(Math.max(0, detail.amount - paid(detail)))}</strong>
+                      Saldo <strong>{money(active(detail.status) ? Math.max(0, detail.amount - paid(detail)) : 0)}</strong>
                     </span>
                   </div>
                   {active(detail.status) && paid(detail) < detail.amount && (
@@ -2040,14 +2061,16 @@ export function Admin() {
                   )}
                   {detail.payments.map((p) => (
                     <p className="adm-payment-line" key={p.id}>
-                      {dateLabel(p.date)} • {p.method}
+                      {p.refundOf ? 'Devolução registrada' : p.method} · {dateLabel(p.date)}
                       <strong>{money(p.amount)}</strong>
                     </p>
                   ))}
-                  <p className="adm-help">
-                    Concluir o atendimento não registra dinheiro automaticamente. Registre o
-                    recebimento para atualizar o financeiro.
-                  </p>
+                  {active(detail.status) && (
+                    <p className="adm-help">
+                      Concluir o atendimento não registra dinheiro automaticamente. Registre o
+                      recebimento para atualizar o financeiro.
+                    </p>
+                  )}
                 </section>
               </>
             )}
@@ -2076,15 +2099,36 @@ export function Admin() {
         </Modal>
       )}
 
-      {confirm && (
+      {confirm?.status === 'cancelado' && original && (
         <Modal
-          title={
-            confirm.status === 'cancelado'
-              ? 'Cancelar agendamento?'
-              : confirm.status === 'faltou'
-                ? 'Registrar falta?'
-                : 'Concluir atendimento?'
-          }
+          title={original.status === 'cancelado' ? 'Registrar devolução' : 'Cancelar agendamento?'}
+          close={() => { if (!busy) setConfirm(null); }}
+        >
+          <Cancellation
+            booking={confirm.appointment}
+            refundOnly={original.status === 'cancelado'}
+            busy={busy}
+            stale={changedElsewhere}
+            back={() => setConfirm(null)}
+            save={(ids) => run(
+              () => cancelBooking(confirm.appointment, ids),
+              original.status === 'cancelado'
+                ? 'Devolução registrada.'
+                : ids.length
+                  ? 'Agendamento cancelado e devolução registrada.'
+                  : 'Agendamento cancelado.',
+              () => {
+                setConfirm(null);
+                setDetail(null);
+              }
+            )}
+          />
+        </Modal>
+      )}
+
+      {confirm && confirm.status !== 'cancelado' && (
+        <Modal
+          title={confirm.status === 'faltou' ? 'Registrar falta?' : 'Concluir atendimento?'}
           close={() => {
             if (!busy) setConfirm(null);
           }}
@@ -2700,13 +2744,11 @@ function MiniCalendar({
 
 function RevenueChart({ rows, month }: { rows: Appointment[]; month: string }) {
   const count = new Date(Number(month.slice(0, 4)), Number(month.slice(5)), 0).getDate();
+  const receipts = rows.flatMap(retainedPayments);
   const data = Array.from({ length: count }, (_, i) => {
     const dayNum = i + 1;
     const dateStr = `${month}-${String(dayNum).padStart(2, '0')}`;
-    const amount = rows.reduce((acc, a) => {
-      const match = a.payments.filter((p) => p.date === dateStr);
-      return acc + match.reduce((sum, p) => sum + p.amount, 0);
-    }, 0);
+    const amount = receipts.reduce((sum, p) => sum + (p.date === dateStr ? p.amount : 0), 0);
     return {
       day: dayNum,
       date: dateStr,

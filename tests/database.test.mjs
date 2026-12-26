@@ -282,3 +282,62 @@ test('capacidade natural sobe para 14 sem alterar histórico e mantém bloqueios
   await assert.rejects(query('select public.create_booking($1::jsonb,false)',[JSON.stringify({...input('Vaga 15','bronze-turbo'),date})]),/14 vagas/);
  } finally {await db.exec('rollback');}
 });
+
+test('cancelamento e devolução são atômicos, restritos ao admin e sem duplicidade', async () => {
+  await role('postgres');
+  await db.exec('begin');
+  try {
+    await db.exec(migration('migrations/20261226000809_cancel_booking_refunds.sql'));
+    const day = (await query("select to_char(d,'YYYY-MM-DD') d from generate_series(current_date+100,current_date+106,interval '1 day') d where extract(dow from d)=3 limit 1")).rows[0].d;
+    const today = (await query("select to_char(now() at time zone 'America/Fortaleza','YYYY-MM-DD') d")).rows[0].d;
+    await role('authenticated', admin);
+    const bookingId = (await query('select public.create_booking($1::jsonb,true) id',
+      [JSON.stringify({ ...input('09:00', 'solazul'), date: day })])).rows[0].id;
+    const read = async () => (await query('select data from public.appointments where id=$1', [bookingId])).rows[0].data;
+    const cancel = (history, ids) => query('select public.cancel_booking($1,$2,$3::text[],$4::jsonb)',
+      [bookingId, history, ids, JSON.stringify({ time: '18:00', status: 'confirmado', payments: [], amount: 1 })]);
+    const rejected = async (action, pattern) => {
+      await db.exec('savepoint invalid_input');
+      await assert.rejects(action(), pattern);
+      await db.exec('rollback to savepoint invalid_input');
+    };
+    await query("select public.record_payment($1,15,$2,'Pix')", [bookingId, today]);
+    await query("select public.record_payment($1,10,$2,'Dinheiro')", [bookingId, today]);
+    const before = await read();
+    const h = before.history.length;
+    const [first, second] = before.payments.map(p => p.id);
+    await role('anon');
+    await rejected(() => cancel(h, [first]), /permission denied/);
+    await role('authenticated', '00000000-0000-4000-8000-000000000002');
+    await rejected(() => cancel(h, [first]), /administrativo/);
+    await role('authenticated', admin);
+    await rejected(() => cancel(h - 1, []), /reserva mudou/);
+    await rejected(() => cancel(h, [first, 'outro']), /inválido/);
+    await rejected(() => cancel(h, [first, first]), /já registrada/);
+    assert.deepEqual(await read(), before);
+    await cancel(h, [first]);
+    const after = await read();
+    assert.equal(after.status, 'cancelado');
+    assert.equal(after.time, before.time);
+    assert.equal(after.amount, before.amount);
+    assert.equal(after.history.length, h + 2);
+    assert.deepEqual(after.payments.slice(0, 2), before.payments);
+    assert.equal(after.payments[2].refundOf, first);
+    assert.equal(after.payments[2].amount, -15);
+    assert.equal(after.payments[2].date, today);
+    await rejected(() => cancel(h, [first]), /reserva mudou/);
+    await rejected(() => cancel(h + 2, [first]), /já registrada/);
+    await rejected(() => cancel(h + 2, [after.payments[2].id]), /inválido/);
+    await cancel(h + 2, [second]);
+    const final = await read();
+    assert.equal(final.payments.reduce((sum,p) => sum + p.amount, 0), 0);
+    assert.equal(final.history.length, h + 3);
+    await query('select public.update_booking($1,$2::jsonb)', [bookingId, JSON.stringify({ status: 'confirmado' })]);
+    await query("select public.record_payment($1,15,$2,'Pix')", [bookingId, today]);
+    const reopened = await read();
+    await cancel(reopened.history.length, []);
+    assert.deepEqual((await read()).payments, reopened.payments);
+  } finally {
+    await db.exec('rollback');
+  }
+});

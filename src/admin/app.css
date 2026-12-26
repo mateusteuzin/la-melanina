@@ -1349,3 +1349,67 @@
     display: none;
   }
 }
+
+.lm-cancel-link {
+  margin: 0 18px 14px;
+}
+.adm-shell .lm-cancel-link button {
+  color: #962e44;
+  border: 1px solid #e5b5be;
+  background: #fff7f7;
+}
+.adm-shell .lm-cancel-link button:hover {
+  background: #fbe9eb;
+}
+.lm-cancellation,
+.lm-refunds {
+  display: grid;
+  gap: 14px;
+}
+.lm-cancellation {
+  padding: 16px 18px 20px;
+  font-size: 15px;
+}
+.lm-cancellation p,
+.lm-refunds small {
+  color: #69555b;
+  line-height: 1.45;
+  margin: 0;
+}
+.lm-refunds label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px;
+  cursor: pointer;
+  border: 1px solid #d6c7c9;
+  border-radius: 14px;
+}
+.lm-refunds label:has(:checked) {
+  background: #f9eeec;
+  border-color: var(--wine);
+  color: var(--wine);
+}
+.adm-shell .lm-refunds input[type='checkbox'] {
+  appearance: auto;
+  accent-color: var(--wine);
+  flex: none;
+  width: 22px;
+  height: 22px;
+  min-height: 0;
+  margin: 0;
+}
+.lm-refunds small {
+  display: block;
+  font-size: 13px;
+}
+.lm-cancel-actions {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 10px;
+}
+@media (max-width: 360px) {
+  .lm-cancel-actions {
+    grid-template-columns: 1fr;
+  }
+}
